@@ -176,9 +176,7 @@ export const Courts = () => {
       price: calculateReservationPrice(selectedCourt),
     });
 
-    setMessage(
-      `Horario seleccionado: ${slotDate} de ${slot.start_time} a ${slot.end_time}`
-    );
+    setMessage("");
     setError("");
   };
 
@@ -257,280 +255,164 @@ export const Courts = () => {
   const currentWeekStart = formatDate(getMonday(new Date()));
   const disablePreviousWeek = weekStart <= currentWeekStart;
 
+  const formatPrice = (value) =>
+    new Intl.NumberFormat("es-ES", {
+      style: "currency",
+      currency: "EUR",
+      maximumFractionDigits: 2,
+      minimumFractionDigits: 0,
+    }).format(Number(value || 0));
+
+  const slotState = (slotDate, slot) => {
+    if (isPastSlot(slotDate, slot.start_time)) return "past";
+    if (!slot.available) return "busy";
+    if (formData.date === slotDate && formData.start_time === slot.start_time) {
+      return "selected";
+    }
+    return "free";
+  };
+
+  const slotLabel = { free: "Libre", busy: "Ocupado", selected: "Seleccionado", past: "Pasado" };
+
+  const selectedDayLabel = formData.date
+    ? new Date(`${formData.date}T12:00:00`).toLocaleDateString("es-ES", {
+        weekday: "long",
+        day: "numeric",
+        month: "long",
+      })
+    : "";
+
   return (
     <div className="container my-5">
-      <h1 className="fw-bold mb-3">Reservar pista</h1>
-
-      <p className="text-muted">
-        Elige una pista y consulta su disponibilidad semanal en bloques de{" "}
-        <strong>1 hora y media</strong>.
-      </p>
+      <div className="pw-page-head">
+        <div>
+          <h1 className="fw-bold mb-2">Reservar pista</h1>
+          <p className="text-muted mb-0">Elige pista y hora. Reservas de 90 minutos.</p>
+        </div>
+      </div>
 
       {!loggedUser && (
         <div className="alert alert-warning">
-          Debes iniciar sesión para poder reservar una pista.
+          Inicia sesión para reservar una pista.
         </div>
       )}
 
-      {loggedUser && (
-        <div className="alert alert-info">
-          Reserva como: <strong>{loggedUser.name || loggedUser.email}</strong>
-        </div>
-      )}
-
-      {loading && <p>Cargando pistas...</p>}
+      {loading && <p className="text-muted">Cargando pistas...</p>}
 
       {message && <div className="alert alert-success">{message}</div>}
 
       {error && <div className="alert alert-danger">{error}</div>}
 
       {!loading && courts.length === 0 && !error && (
-        <div className="alert alert-warning">
-          Todavía no hay pistas creadas.
-        </div>
+        <div className="alert alert-warning">Todavía no hay pistas creadas.</div>
       )}
 
-      <div className="row g-4">
-        {courts.map((court) => (
-          <div className="col-md-4" key={court.id}>
-            <div className="card h-100 shadow-sm">
-              <div className="card-body">
-                <h5 className="card-title fw-bold">{court.name}</h5>
-
-                <p className="mb-1">
-                  <strong>Tipo:</strong> {court.court_type || "No especificado"}
-                </p>
-
-                <p className="mb-1">
-                  <strong>Precio por hora:</strong> {court.price_per_hour} SAR
-                </p>
-
-                <p className="mb-3">
-                  <strong>Reserva 1h30:</strong>{" "}
-                  {calculateReservationPrice(court)} SAR
-                </p>
-
-                <button
-                  className="btn btn-success w-100"
-                  disabled={!court.is_active}
-                  onClick={() => openReservationForm(court)}
-                >
-                  Ver disponibilidad
-                </button>
-              </div>
+      <div className="row g-3">
+        {courts.map((court) => {
+          const isSelected = selectedCourt?.id === court.id;
+          return (
+            <div className="col-6 col-lg-4" key={court.id}>
+              <button
+                type="button"
+                className={`pw-court ${isSelected ? "is-selected" : ""}`}
+                disabled={!court.is_active}
+                onClick={() => openReservationForm(court)}
+                aria-pressed={isSelected}
+              >
+                <span className="pw-court-name">{court.name}</span>
+                <span className="pw-court-type">{court.court_type || "Pista"}</span>
+                <span className="pw-court-price">
+                  {formatPrice(calculateReservationPrice(court))}
+                  <small> / 90 min</small>
+                </span>
+              </button>
             </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
 
       {selectedCourt && (
-        <div className="mt-5">
-          <div className="card shadow-sm">
-            <div className="card-body">
-              <div className="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
-                <div>
-                  <h3 className="fw-bold mb-1">
-                    Disponibilidad de {selectedCourt.name}
-                  </h3>
-                  <p className="text-muted mb-0">
-                    Selecciona un bloque libre de 1h30.
-                  </p>
-                </div>
+        <div className="card mt-4">
+          <div className="card-body p-4">
+            <div className="d-flex justify-content-between align-items-center flex-wrap gap-3 mb-3">
+              <h2 className="h4 fw-bold mb-0">{selectedCourt.name}</h2>
 
+              <div className="d-flex align-items-center gap-2">
+                <button
+                  className="btn btn-outline-secondary btn-sm"
+                  onClick={goToPreviousWeek}
+                  disabled={disablePreviousWeek}
+                  aria-label="Semana anterior"
+                >
+                  <i className="fa-solid fa-chevron-left" aria-hidden="true"></i>
+                </button>
+                <span className="fw-semibold small">
+                  Semana del {new Date(`${weekStart}T12:00:00`).toLocaleDateString("es-ES", { day: "numeric", month: "long" })}
+                </span>
+                <button
+                  className="btn btn-outline-secondary btn-sm"
+                  onClick={goToNextWeek}
+                  aria-label="Semana siguiente"
+                >
+                  <i className="fa-solid fa-chevron-right" aria-hidden="true"></i>
+                </button>
                 <button
                   className="btn btn-outline-secondary btn-sm"
                   onClick={closeReservationForm}
+                  aria-label="Cerrar"
                 >
-                  Cerrar
+                  <i className="fa-solid fa-xmark" aria-hidden="true"></i>
                 </button>
               </div>
+            </div>
 
-              <div className="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
-                <button
-                  className="btn btn-outline-success btn-sm"
-                  onClick={goToPreviousWeek}
-                  disabled={disablePreviousWeek}
-                >
-                  Semana anterior
-                </button>
+            <div className="pw-legend">
+              <span><i className="pw-dot pw-dot-free"></i>Libre</span>
+              <span><i className="pw-dot pw-dot-busy"></i>Ocupado</span>
+              <span><i className="pw-dot pw-dot-selected"></i>Seleccionado</span>
+            </div>
 
-                <strong>Semana del {weekStart}</strong>
+            {availabilityLoading && <p className="text-muted">Cargando disponibilidad...</p>}
 
-                <button
-                  className="btn btn-outline-success btn-sm"
-                  onClick={goToNextWeek}
-                >
-                  Semana siguiente
-                </button>
+            {availability && (
+              <div className="pw-week">
+                {availability.days.map((day) => (
+                  <div className="pw-day" key={day.date}>
+                    <div className="pw-day-head">{formatHeaderDay(day.date)}</div>
+                    {day.slots.map((slot) => {
+                      const slotDate = slot.date || day.date;
+                      const state = slotState(slotDate, slot);
+                      return (
+                        <button
+                          key={`${slotDate}-${slot.start_time}-${slot.end_time}`}
+                          type="button"
+                          className={`pw-slot pw-slot-${state}`}
+                          onClick={() => handleSlotClick(day, slot)}
+                          disabled={state === "busy" || state === "past"}
+                          aria-pressed={state === "selected"}
+                          title={slotLabel[state]}
+                        >
+                          {slot.start_time}
+                          <span className="visually-hidden"> {slotLabel[state]}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                ))}
               </div>
+            )}
 
-              {availabilityLoading && <p>Cargando disponibilidad...</p>}
-
-              {availability && (
-                <div className="table-responsive">
-                  <table
-                    className="table table-bordered align-middle text-center"
-                    style={{ minWidth: "1100px" }}
-                  >
-                    <thead>
-                      <tr>
-                        {availability.days.map((day) => (
-                          <th
-                            key={day.date}
-                            style={{
-                              backgroundColor: "#d9e5df",
-                              fontSize: "1.05rem",
-                              fontWeight: "700",
-                              padding: "12px",
-                            }}
-                          >
-                            {formatHeaderDay(day.date)}
-                          </th>
-                        ))}
-                      </tr>
-                    </thead>
-
-                    <tbody>
-                      <tr>
-                        {availability.days.map((day) => (
-                          <td
-                            key={day.date}
-                            style={{
-                              verticalAlign: "top",
-                              width: "14.28%",
-                              backgroundColor: "#f7f7f7",
-                              padding: "8px",
-                            }}
-                          >
-                            <div className="d-grid gap-2">
-                              {day.slots.map((slot) => {
-                                const slotDate = slot.date || day.date;
-                                const pastSlot = isPastSlot(
-                                  slotDate,
-                                  slot.start_time
-                                );
-                                const isDisabled =
-                                  !slot.available || pastSlot;
-
-                                const borderColor = isDisabled
-                                  ? "#e58b8b"
-                                  : "#6ea37a";
-
-                                const textColor = isDisabled
-                                  ? "#de6f6f"
-                                  : "#3d7f4a";
-
-                                return (
-                                  <button
-                                    key={`${slotDate}-${slot.start_time}-${slot.end_time}`}
-                                    type="button"
-                                    onClick={() => handleSlotClick(day, slot)}
-                                    disabled={isDisabled}
-                                    className="btn"
-                                    style={{
-                                      border: `1px solid ${borderColor}`,
-                                      color: textColor,
-                                      backgroundColor: "#f8f8f8",
-                                      borderRadius: "4px",
-                                      padding: "10px 6px",
-                                      fontSize: "0.95rem",
-                                      lineHeight: "1.2",
-                                    }}
-                                  >
-                                    <div>
-                                      {slot.start_time} - {slot.end_time}
-                                    </div>
-                                    <div className="mt-1">
-                                      {pastSlot
-                                        ? "Pasado"
-                                        : slot.available
-                                        ? "Libre"
-                                        : "Ocupado"}
-                                    </div>
-                                  </button>
-                                );
-                              })}
-                            </div>
-                          </td>
-                        ))}
-                      </tr>
-                    </tbody>
-                  </table>
-                </div>
-              )}
-
-              <hr className="my-4" />
-
-              <h4 className="fw-bold mb-3">Confirmar reserva</h4>
-
-              <form onSubmit={handleReservationSubmit}>
-                <div className="row g-3">
-                  <div className="col-md-6">
-                    <label className="form-label">Usuario</label>
-                    <input
-                      type="text"
-                      className="form-control"
-                      value={loggedUser?.name || loggedUser?.email || ""}
-                      disabled
-                    />
-                  </div>
-
-                  <div className="col-md-6">
-                    <label className="form-label">Pista</label>
-                    <input
-                      type="text"
-                      className="form-control"
-                      value={selectedCourt.name}
-                      disabled
-                    />
-                  </div>
-
-                  <div className="col-md-4">
-                    <label className="form-label">Fecha</label>
-                    <input
-                      type="date"
-                      className="form-control"
-                      value={formData.date}
-                      disabled
-                    />
-                  </div>
-
-                  <div className="col-md-4">
-                    <label className="form-label">Hora inicio</label>
-                    <input
-                      type="time"
-                      className="form-control"
-                      value={formData.start_time}
-                      disabled
-                    />
-                  </div>
-
-                  <div className="col-md-4">
-                    <label className="form-label">Hora fin</label>
-                    <input
-                      type="time"
-                      className="form-control"
-                      value={formData.end_time}
-                      disabled
-                    />
-                  </div>
-
-                  <div className="col-md-4">
-                    <label className="form-label">Precio</label>
-                    <input
-                      type="number"
-                      className="form-control"
-                      value={formData.price}
-                      disabled
-                    />
-                  </div>
-                </div>
-
-                <button className="btn btn-success mt-4" type="submit">
-                  Confirmar reserva
+            {formData.date && (
+              <form className="pw-booking-bar" onSubmit={handleReservationSubmit}>
+                <span>
+                  <strong>{selectedCourt.name}</strong> · {selectedDayLabel} ·{" "}
+                  {formData.start_time}–{formData.end_time}
+                </span>
+                <button className="btn btn-success" type="submit">
+                  Reservar · {formatPrice(formData.price)}
                 </button>
               </form>
-            </div>
+            )}
           </div>
         </div>
       )}

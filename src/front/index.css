@@ -301,3 +301,84 @@ h1, h2, h3, h4, h5, .display-1, .display-2, .display-3, .display-4, .pw-heading 
   padding: 0.2rem 0.6rem;
   border-radius: 6px;
 }
+
+/* ---------- Reserva de pistas ---------- */
+:root {
+  --pw-free: #1E8E4E;
+  --pw-free-bg: #E6F4EC;
+  --pw-busy: #C0392B;
+  --pw-busy-bg: #FBE7E5;
+  --pw-selected: #0E1B2C;
+}
+.pw-court {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.15rem;
+  padding: 1.25rem;
+  text-align: left;
+  background: var(--pw-surface);
+  border: 1px solid var(--pw-border);
+  border-radius: var(--pw-radius);
+  color: var(--pw-dark);
+}
+.pw-court:hover { border-color: var(--pw-primary); }
+.pw-court.is-selected { border: 2px solid var(--pw-dark); padding: calc(1.25rem - 1px); }
+.pw-court-name { font-family: var(--pw-font-heading); font-weight: 600; font-size: 1.15rem; }
+.pw-court-type { font-size: 0.9rem; color: var(--pw-muted); }
+.pw-court-price { margin-top: 0.5rem; font-weight: 700; font-size: 1.1rem; }
+.pw-court-price small { font-weight: 400; color: var(--pw-muted); font-size: 0.85rem; }
+
+.pw-legend { display: flex; flex-wrap: wrap; gap: 1rem; font-size: 0.85rem; color: var(--pw-muted); margin-bottom: 1rem; }
+.pw-legend span { display: inline-flex; align-items: center; gap: 0.4rem; }
+.pw-dot { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
+.pw-dot-free { background: var(--pw-free); }
+.pw-dot-busy { background: var(--pw-busy); }
+.pw-dot-selected { background: var(--pw-selected); }
+
+.pw-week {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(84px, 1fr));
+  gap: 0.5rem;
+  overflow-x: auto;
+  padding-bottom: 0.25rem;
+}
+.pw-day { display: flex; flex-direction: column; gap: 0.4rem; }
+.pw-day-head {
+  font-size: 0.8rem;
+  font-weight: 600;
+  text-transform: capitalize;
+  text-align: center;
+  color: var(--pw-muted);
+  padding-bottom: 0.25rem;
+}
+.pw-slot {
+  min-height: 44px;
+  border-radius: 8px;
+  font-weight: 600;
+  font-size: 0.9rem;
+  border: 1px solid transparent;
+}
+.pw-slot-free { background: var(--pw-free-bg); color: var(--pw-free); border-color: var(--pw-free); cursor: pointer; }
+.pw-slot-free:hover { background: var(--pw-free); color: #fff; }
+.pw-slot-busy { background: var(--pw-busy-bg); color: var(--pw-busy); border-color: #EDB3AC; text-decoration: line-through; }
+.pw-slot-selected { background: var(--pw-selected); color: #fff; border-color: var(--pw-selected); }
+.pw-slot-past { background: #EEF1EA; color: #8A929E; }
+
+.pw-booking-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-top: 1.25rem;
+  padding: 1rem 1.25rem;
+  background: var(--pw-tint);
+  border-radius: 10px;
+}
+.pw-booking-bar span::first-letter { text-transform: uppercase; }
+@media (max-width: 575px) {
+  .pw-court { padding: 0.9rem; }
+  .pw-court.is-selected { padding: calc(0.9rem - 1px); }
+}
