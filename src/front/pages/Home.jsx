@@ -2,7 +2,7 @@ import { Link } from "react-router-dom";
 
 const sections = [
   { to: "/courts", icon: "fa-table-cells-large", title: "Pistas", text: "Disponibilidad y reserva online" },
-  { to: "/classes", icon: "fa-graduation-cap", title: "Clases", text: "Particulares y grupales" },
+  { to: "/classes", icon: "fa-graduation-cap", title: "Clases", text: "Conoce a los profesores" },
   { to: "/tournaments", icon: "fa-trophy", title: "Torneos", text: "Calendario e inscripciones" },
   { to: "/ranking", icon: "fa-ranking-star", title: "Ranking", text: "Clasificación del club" },
 ];

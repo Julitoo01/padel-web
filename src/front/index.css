@@ -263,3 +263,41 @@ h1, h2, h3, h4, h5, .display-1, .display-2, .display-3, .display-4, .pw-heading 
   font-size: 0.9rem;
 }
 .pw-footer a { color: #fff; font-weight: 600; text-decoration: none; }
+
+/* ---------- Cabecera de página y profesores ---------- */
+.pw-page-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 1.5rem;
+  margin-bottom: 2rem;
+}
+.pw-contact {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.4rem;
+}
+.pw-avatar {
+  flex: 0 0 56px;
+  height: 56px;
+  border-radius: 999px;
+  background: var(--pw-dark);
+  color: var(--pw-accent);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--pw-font-heading);
+  font-weight: 700;
+  font-size: 1.1rem;
+}
+.pw-tag {
+  display: inline-block;
+  background: var(--pw-tint);
+  color: var(--pw-primary);
+  font-size: 0.8rem;
+  font-weight: 600;
+  padding: 0.2rem 0.6rem;
+  border-radius: 6px;
+}
