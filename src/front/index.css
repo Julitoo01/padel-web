@@ -17,7 +17,7 @@
 
   --pw-font-heading: "Space Grotesk", system-ui, sans-serif;
   --pw-font-body: "Inter", system-ui, sans-serif;
-  --pw-radius: 16px;
+  --pw-radius: 12px;
 
   /* Bootstrap hereda el tema */
   --bs-body-font-family: var(--pw-font-body);
@@ -64,7 +64,7 @@ h1, h2, h3, h4, h5, .display-1, .display-2, .display-3, .display-4, .pw-heading 
 
 /* ---------- Botones ---------- */
 .btn {
-  border-radius: 999px;
+  border-radius: 8px;
   font-weight: 600;
   padding-inline: 1.15rem;
 }
@@ -219,99 +219,47 @@ h1, h2, h3, h4, h5, .display-1, .display-2, .display-3, .display-4, .pw-heading 
 .pw-hero {
   background: var(--pw-dark);
   color: #fff;
-  padding: 3.5rem 0 6rem;
-}
-.pw-eyebrow {
-  font-size: 0.8rem;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--pw-accent);
+  padding: 4.5rem 0;
 }
 .pw-hero h1 {
   font-weight: 700;
-  font-size: clamp(2.4rem, 5vw, 3.75rem);
-  line-height: 1.02;
+  font-size: clamp(2.2rem, 4.5vw, 3.25rem);
+  line-height: 1.05;
   letter-spacing: -0.02em;
 }
-.pw-hero .lead { color: var(--pw-on-dark-muted); max-width: 34rem; }
+.pw-hero .lead { color: var(--pw-on-dark-muted); font-size: 1.15rem; }
 
-.pw-panel {
-  background: var(--pw-surface);
-  color: var(--pw-dark);
-  border-radius: 20px;
-  padding: 1.5rem;
-  box-shadow: 0 24px 48px rgba(0, 0, 0, 0.25);
-}
-.pw-step {
-  display: flex;
-  gap: 1rem;
-  padding: 1rem 0;
-  border-top: 1px solid var(--pw-border);
-}
-.pw-step-num {
-  flex: 0 0 2.25rem;
-  height: 2.25rem;
-  border-radius: 999px;
-  background: var(--pw-accent);
-  color: var(--pw-on-accent);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-weight: 700;
-}
-
-.pw-modules { margin-top: -2.5rem; }
-.pw-module {
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-  height: 100%;
-  padding: 1.5rem;
+.pw-sections {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
   background: var(--pw-surface);
   border: 1px solid var(--pw-border);
   border-radius: var(--pw-radius);
-  color: var(--pw-dark);
-  text-decoration: none;
-  transition: border-color 0.15s, transform 0.15s;
+  overflow: hidden;
 }
-.pw-module:hover { border-color: var(--pw-primary); transform: translateY(-2px); color: var(--pw-dark); }
-.pw-module-icon {
-  width: 44px;
-  height: 44px;
-  border-radius: 12px;
-  background: var(--pw-tint);
-  color: var(--pw-primary);
+.pw-section {
   display: flex;
   align-items: center;
-  justify-content: center;
-  font-size: 1.1rem;
+  gap: 1rem;
+  padding: 1.5rem;
+  color: var(--pw-dark);
+  text-decoration: none;
+  border-right: 1px solid var(--pw-border);
+  border-bottom: 1px solid var(--pw-border);
+  margin: 0 -1px -1px 0;
 }
-.pw-module-title { font-family: var(--pw-font-heading); font-weight: 600; font-size: 1.25rem; }
-.pw-module-link { margin-top: auto; font-weight: 600; font-size: 0.9rem; color: var(--pw-primary); }
-
-.pw-band {
-  background: var(--pw-primary);
-  color: #fff;
-  border-radius: 20px;
-  padding: 2.25rem;
-}
-.pw-band p { color: var(--pw-on-dark-muted); }
-.pw-badge {
-  display: inline-block;
-  background: var(--pw-accent);
-  color: var(--pw-on-accent);
-  font-size: 0.8rem;
-  font-weight: 600;
-  padding: 0.35rem 0.75rem;
-  border-radius: 999px;
-}
+.pw-section:hover { background: var(--pw-tint); color: var(--pw-dark); }
+.pw-section-icon { font-size: 1.15rem; color: var(--pw-primary); width: 1.5rem; text-align: center; }
+.pw-section-title { display: block; font-family: var(--pw-font-heading); font-weight: 600; font-size: 1.1rem; }
+.pw-section-text { display: block; font-size: 0.9rem; color: var(--pw-muted); }
+.pw-section-arrow { margin-left: auto; color: var(--pw-muted); font-size: 0.85rem; }
 
 /* ---------- Pie ---------- */
 .pw-footer {
   background: var(--pw-dark);
   color: var(--pw-on-dark-muted);
   padding: 2.5rem 0;
-  margin-top: 5rem;
+  margin-top: 4rem;
+  font-size: 0.9rem;
 }
 .pw-footer a { color: #fff; font-weight: 600; text-decoration: none; }
