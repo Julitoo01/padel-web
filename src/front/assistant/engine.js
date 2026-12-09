@@ -194,7 +194,9 @@ const infoReply = async (intent, fetchJSON, now) => {
         actions: [{ type: "say", label: "Buscar pista", text: "pista hoy" }],
       };
     case "location": {
-      const where = CLUB.address ? `Estamos en ${CLUB.address}.` : "Aquí tienes la ubicación del club.";
+      const where = CLUB.address
+        ? `Estamos en ${CLUB.address}.`
+        : `El club está en ${CLUB.city}. ${CLUB.phone ? `Si necesitas indicaciones, llama al ${CLUB.phone}.` : ""}`.trim();
       const actions = [{ type: "link", label: "Abrir en Google Maps", href: CLUB.locationUrl || "https://www.google.com/maps" }];
       return { text: where, actions };
     }

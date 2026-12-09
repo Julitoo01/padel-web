@@ -70,6 +70,7 @@ def club_facts():
     phone = os.getenv("CLUB_PHONE", "")
     address = os.getenv("CLUB_ADDRESS", "")
     lines = [
+        "- Está en A Coruña (España).",
         "- 6 pistas indoor de cristal.",
         "- Horario: todos los días de 16:00 a 02:30.",
         "- Reservas de pista completa de 1 hora (24 €) o 1h 30min (36 €), empezando en punto o a y media, sin solapes.",

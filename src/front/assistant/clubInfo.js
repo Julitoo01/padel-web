@@ -4,9 +4,10 @@ const env = (typeof import.meta.env === "object" && import.meta.env) || {};
 export const CLUB = {
   name: env.VITE_CLUB_NAME || "el club",
   phone: env.VITE_CLUB_PHONE || "",
-  // Misma dirección que el pie de página
-  address: env.VITE_CLUB_ADDRESS || "Padel Pals, Abhur Al Junoobiyah, Jeddah 23734, Arabia Saudí",
-  locationUrl: env.VITE_CLUB_LOCATION_URL || "",
+  city: "A Coruña",
+  // Dirección exacta pendiente: mientras tanto el asistente solo da la ciudad
+  address: env.VITE_CLUB_ADDRESS || "",
+  locationUrl: env.VITE_CLUB_LOCATION_URL || "https://www.google.com/maps/search/?api=1&query=A%20Coru%C3%B1a",
   courts: 6,
   courtType: "indoor de cristal",
   openTime: "16:00",
