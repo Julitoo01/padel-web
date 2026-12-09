@@ -22,8 +22,20 @@ const addDays = (dateString, days) => {
 
 const isPastSlot = (date, startTime) => new Date(`${date}T${startTime}:00`) < new Date();
 
-// Reserva de 1h30 a partir del precio por hora de la pista
-const calculateReservationPrice = (court) => Number(court?.price_per_hour || 0) * 1.5;
+const DURATIONS = [
+  { minutes: 90, label: "1h 30min" },
+  { minutes: 60, label: "1 hora" },
+];
+
+// Precio de la reserva a partir del precio por hora de la pista
+const calculateReservationPrice = (court, minutes = 90) =>
+  Number(court?.price_per_hour || 0) * (minutes / 60);
+
+const addMinutes = (time, minutes) => {
+  const [h, m] = time.split(":").map(Number);
+  const total = (h * 60 + m + minutes) % (24 * 60);
+  return `${pad(Math.floor(total / 60))}:${pad(total % 60)}`;
+};
 
 const formatPrice = (value) =>
   new Intl.NumberFormat("es-ES", {
@@ -48,6 +60,7 @@ export const Courts = () => {
   const [selectedDate, setSelectedDate] = useState(today);
   const [availability, setAvailability] = useState({});
   const [selection, setSelection] = useState(null);
+  const [duration, setDuration] = useState(90);
   const [loading, setLoading] = useState(true);
   const [gridLoading, setGridLoading] = useState(false);
   const [message, setMessage] = useState("");
@@ -120,7 +133,8 @@ export const Courts = () => {
       });
     });
     return {
-      times: [...timeSet.entries()].sort(([a], [b]) => a.localeCompare(b)),
+      // se respeta el orden del servidor (la noche pasa de 23:30 a 01:00)
+      times: [...timeSet.entries()],
       slotFor: (courtId, time) => map[`${courtId}-${time}`],
     };
   }, [availability, courts, selectedDate]);
@@ -128,12 +142,12 @@ export const Courts = () => {
   const cellState = (court, time) => {
     const slot = slotFor(court.id, time);
     if (!slot) return "none";
-    if (isPastSlot(selectedDate, time)) return "past";
+    if (isPastSlot(slot.date || selectedDate, time)) return "past";
     if (!slot.available) return "busy";
     if (
       selection &&
       selection.court.id === court.id &&
-      selection.date === selectedDate &&
+      selection.day === selectedDate &&
       selection.start_time === time
     ) {
       return "selected";
@@ -151,10 +165,11 @@ export const Courts = () => {
     setError("");
     setSelection({
       court,
-      date: selectedDate,
+      day: selectedDate,
+      date: slot.date || selectedDate,
       start_time: slot.start_time,
-      end_time: slot.end_time,
-      price: calculateReservationPrice(court),
+      end_time: addMinutes(slot.start_time, duration),
+      price: calculateReservationPrice(court, duration),
     });
   };
 
@@ -210,7 +225,19 @@ export const Courts = () => {
     }
   };
 
-  const prices = [...new Set(courts.map(calculateReservationPrice))];
+  const prices = [...new Set(courts.map((court) => calculateReservationPrice(court, 90)))];
+  const pricesFor = (minutes) => [...new Set(courts.map((court) => calculateReservationPrice(court, minutes)))];
+
+  const changeDuration = (minutes) => {
+    setDuration(minutes);
+    if (selection) {
+      setSelection({
+        ...selection,
+        end_time: addMinutes(selection.start_time, minutes),
+        price: calculateReservationPrice(selection.court, minutes),
+      });
+    }
+  };
   const types = [...new Set(courts.map((court) => court.court_type).filter(Boolean))];
   const disablePreviousWeek = weekStart <= formatDate(getMonday(new Date()));
 
@@ -225,7 +252,7 @@ export const Courts = () => {
           <p className="text-muted mb-0">
             {courts.length > 0 && `${courts.length} pistas`}
             {types.length === 1 && ` · ${types[0]}`}
-            {prices.length === 1 && ` · ${formatPrice(prices[0])} / 90 min`}
+            {prices.length === 1 && ` · ${formatPrice(prices[0])} / 1h 30min`}
           </p>
         </div>
       </div>
@@ -276,6 +303,24 @@ export const Courts = () => {
               </button>
             </div>
 
+            <div className="pw-duration" role="group" aria-label="Duración">
+              {DURATIONS.map((option) => {
+                const optionPrices = pricesFor(option.minutes);
+                return (
+                  <button
+                    key={option.minutes}
+                    type="button"
+                    className={duration === option.minutes ? "is-active" : ""}
+                    aria-pressed={duration === option.minutes}
+                    onClick={() => changeDuration(option.minutes)}
+                  >
+                    {option.label}
+                    {optionPrices.length === 1 && <span> · {formatPrice(optionPrices[0])}</span>}
+                  </button>
+                );
+              })}
+            </div>
+
             <div className="pw-legend">
               <span><i className="pw-dot pw-dot-free"></i>Libre</span>
               <span><i className="pw-dot pw-dot-busy"></i>Ocupada</span>
@@ -304,7 +349,7 @@ export const Courts = () => {
                     </tr>
                   </thead>
                   <tbody>
-                    {times.map(([time, end]) => (
+                    {times.map(([time]) => (
                       <tr key={time}>
                         <th scope="row" className="pw-grid-time">
                           {time}
@@ -327,7 +372,7 @@ export const Courts = () => {
                                 disabled={state !== "free" && state !== "selected"}
                                 onClick={() => pickSlot(court, time)}
                                 aria-pressed={state === "selected"}
-                                aria-label={`${court.name}, ${time}–${end}: ${label}`}
+                                aria-label={`${court.name}, ${time}–${addMinutes(time, duration)}: ${label}`}
                               >
                                 <span className="pw-full">{label}</span>
                               </button>

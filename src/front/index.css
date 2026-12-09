@@ -412,3 +412,23 @@ h1, h2, h3, h4, h5, .display-1, .display-2, .display-3, .display-4, .pw-heading 
 }
 .pw-booking-bar span::first-letter { text-transform: uppercase; }
 .pw-booking-bar .pw-nowrap { white-space: nowrap; }
+
+.pw-duration {
+  display: inline-flex;
+  padding: 3px;
+  margin-bottom: 1rem;
+  background: #EEF1EA;
+  border-radius: 10px;
+}
+.pw-duration button {
+  min-height: 40px;
+  padding: 0 1rem;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--pw-muted);
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+.pw-duration button.is-active { background: var(--pw-surface); color: var(--pw-dark); box-shadow: 0 1px 3px rgba(14, 27, 44, 0.12); }
+.pw-duration button span { font-weight: 500; }

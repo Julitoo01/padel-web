@@ -709,9 +709,9 @@ def create_court_reservation():
         (reservation_end_datetime - reservation_start_datetime).total_seconds() / 60
     )
 
-    if duration_minutes != 90:
+    if duration_minutes not in (60, 90):
         return jsonify({
-            "error": "Las reservas de pista deben ser de 1 hora y media"
+            "error": "Las reservas de pista deben ser de 1 hora o de 1 hora y media"
         }), 400
 
     allowed_slots = [
@@ -724,14 +724,12 @@ def create_court_reservation():
         ("01:00", "02:30"),
     ]
 
-    selected_slot = (
-        start_time.strftime("%H:%M"),
-        end_time.strftime("%H:%M"),
-    )
+    # Las reservas empiezan siempre al inicio de un bloque; pueden durar 1h o 1h30
+    allowed_starts = [slot_start for slot_start, _ in allowed_slots]
 
-    if selected_slot not in allowed_slots:
+    if start_time.strftime("%H:%M") not in allowed_starts:
         return jsonify({
-            "error": "Horario no permitido. Las pistas se reservan en bloques de 1h30 entre 16:00 y 02:30"
+            "error": "Horario no permitido. Las reservas empiezan al inicio de cada bloque entre 16:00 y 01:00"
         }), 400
 
     candidate_start_date = reservation_start_datetime.date() - timedelta(days=1)
