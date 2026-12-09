@@ -3,52 +3,67 @@ Asistente de reservas por chat.
 
 El frontend busca los huecos libres y hace la reserva con los endpoints de siempre
 (/api/courts/<id>/availability y /api/court-reservations). Este módulo solo
-interpreta el mensaje del jugador con un modelo de IA y devuelve una intención
+interpreta el mensaje del jugador con Claude y devuelve una intención
 estructurada (día, hora, duración...) o una respuesta corta a una duda.
 
 Sin clave de API el asistente funciona en "modo simulado": el frontend interpreta
 los mensajes con reglas propias y no llama a /api/assistant/chat.
 
 Variables de entorno:
-    AI_PROVIDER   anthropic | openai   (vacío = modo simulado)
-    AI_API_KEY    clave del proveedor
-    AI_MODEL      modelo (opcional en anthropic)
-    CLUB_PHONE, CLUB_ADDRESS           datos que puede dar el asistente
+    ANTHROPIC_API_KEY   clave de la API de Claude (vacía = modo simulado)
+    ASSISTANT_MODEL     modelo (por defecto claude-haiku-5-5)
+    CLUB_PHONE, CLUB_ADDRESS   datos que puede dar el asistente
 """
 
 import json
 import os
-import re
-import urllib.error
-import urllib.request
 from datetime import datetime
 
+import anthropic
 from flask import Blueprint, jsonify, request
 
 assistant_api = Blueprint("assistant_api", __name__)
 
-INTENTS = {
+INTENTS = [
     "booking", "hours", "prices", "location", "contact", "courts",
     "classes", "tournaments", "cancel", "greeting", "thanks", "unknown",
-}
+]
 
-DEFAULT_MODELS = {
-    "anthropic": "claude-haiku-5-5",
-}
-
+DEFAULT_MODEL = "claude-haiku-5-5"
 MAX_MESSAGE_LENGTH = 300
 MAX_HISTORY = 8
 
+NULLABLE_TIME = {"anyOf": [{"type": "string", "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"}, {"type": "null"}]}
 
-def ai_settings():
-    provider = (os.getenv("AI_PROVIDER") or "").strip().lower()
-    api_key = os.getenv("AI_API_KEY") or ""
-    model = os.getenv("AI_MODEL") or DEFAULT_MODELS.get(provider, "")
+# La respuesta de Claude se ajusta siempre a este esquema (structured outputs)
+RESULT_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "intent": {"type": "string", "enum": INTENTS},
+        "date": {"anyOf": [{"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"}, {"type": "null"}]},
+        "time": NULLABLE_TIME,
+        "from": NULLABLE_TIME,
+        "to": NULLABLE_TIME,
+        "duration": {"anyOf": [{"type": "integer", "enum": [60, 90]}, {"type": "null"}]},
+        "out_of_hours": {"type": "boolean"},
+        "answer": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+    },
+    "required": ["intent", "date", "time", "from", "to", "duration", "out_of_hours", "answer"],
+    "additionalProperties": False,
+}
 
-    if provider not in ("anthropic", "openai") or not api_key or not model:
-        return None
+_client = None
 
-    return {"provider": provider, "api_key": api_key, "model": model}
+
+def ai_enabled():
+    return bool(os.getenv("ANTHROPIC_API_KEY"))
+
+
+def get_client():
+    global _client
+    if _client is None:
+        _client = anthropic.Anthropic(timeout=20.0, max_retries=1)
+    return _client
 
 
 def club_facts():
@@ -78,7 +93,7 @@ Datos del club (no inventes nada fuera de esto):
 Fecha y hora actuales del jugador: {now_text}.
 Búsqueda anterior de la conversación: {json.dumps(last_query, ensure_ascii=False) if last_query else "ninguna"}.
 
-Tu tarea es interpretar el último mensaje y responder SOLO con un objeto JSON, sin texto alrededor:
+Interpreta el último mensaje del jugador y rellena estos campos:
 {{
   "intent": "booking" | "hours" | "prices" | "location" | "contact" | "courts" | "classes" | "tournaments" | "cancel" | "greeting" | "thanks" | "unknown",
   "date": "YYYY-MM-DD" o null,
@@ -101,43 +116,21 @@ Reglas:
 - Nunca confirmes una reserva ni digas que una pista está libre: eso lo comprueba la web."""
 
 
-def post_json(url, headers, body, timeout=15):
-    data = json.dumps(body).encode("utf-8")
-    req = urllib.request.Request(url, data=data, headers={"Content-Type": "application/json", **headers})
-    with urllib.request.urlopen(req, timeout=timeout) as response:
-        return json.loads(response.read().decode("utf-8"))
-
-
-def call_model(settings, system, messages):
-    if settings["provider"] == "anthropic":
-        result = post_json(
-            "https://api.anthropic.com/v1/messages",
-            {"x-api-key": settings["api_key"], "anthropic-version": "2023-06-01"},
-            {
-                "model": settings["model"],
-                "max_tokens": 400,
-                "system": system,
-                "messages": messages,
-            },
-        )
-        return "".join(block.get("text", "") for block in result.get("content", []) if block.get("type") == "text")
-
-    result = post_json(
-        "https://api.openai.com/v1/chat/completions",
-        {"Authorization": f"Bearer {settings['api_key']}"},
-        {
-            "model": settings["model"],
-            "messages": [{"role": "system", "content": system}, *messages],
-            "response_format": {"type": "json_object"},
+def call_claude(system, messages):
+    response = get_client().messages.create(
+        model=os.getenv("ASSISTANT_MODEL") or DEFAULT_MODEL,
+        max_tokens=1024,
+        system=system,
+        messages=messages,
+        output_config={
+            "effort": "low",
+            "format": {"type": "json_schema", "schema": RESULT_SCHEMA},
         },
     )
-    return result["choices"][0]["message"]["content"]
-
-
-def clean_time(value):
-    if isinstance(value, str) and re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", value):
-        return value
-    return None
+    if response.stop_reason in ("refusal", "max_tokens"):
+        raise ValueError(f"Respuesta incompleta: {response.stop_reason}")
+    text = next(block.text for block in response.content if block.type == "text")
+    return json.loads(text)
 
 
 def clean_date(value):
@@ -147,24 +140,17 @@ def clean_date(value):
         return None
 
 
-def clean_result(raw_text):
-    match = re.search(r"\{.*\}", raw_text or "", re.S)
-    if not match:
-        raise ValueError("La IA no devolvió JSON")
-    data = json.loads(match.group(0))
-
+def clean_result(data):
     intent = data.get("intent") if data.get("intent") in INTENTS else "unknown"
-    duration = data.get("duration") if data.get("duration") in (60, 90) else None
     answer = data.get("answer")
     answer = answer.strip()[:600] if isinstance(answer, str) and answer.strip() else None
-
     return {
         "intent": intent,
         "date": clean_date(data.get("date")),
-        "time": clean_time(data.get("time")),
-        "from": clean_time(data.get("from")),
-        "to": clean_time(data.get("to")),
-        "duration": duration,
+        "time": data.get("time"),
+        "from": data.get("from"),
+        "to": data.get("to"),
+        "duration": data.get("duration") if data.get("duration") in (60, 90) else None,
         "out_of_hours": bool(data.get("out_of_hours")),
         "answer": None if intent == "booking" else answer,
     }
@@ -172,14 +158,13 @@ def clean_result(raw_text):
 
 @assistant_api.route("/assistant/config", methods=["GET"])
 def assistant_config():
-    return jsonify({"ai_enabled": ai_settings() is not None}), 200
+    return jsonify({"ai_enabled": ai_enabled()}), 200
 
 
 @assistant_api.route("/assistant/chat", methods=["POST"])
 def assistant_chat():
-    settings = ai_settings()
-    if settings is None:
-        return jsonify({"error": "Asistente en modo simulado: no hay proveedor de IA configurado"}), 503
+    if not ai_enabled():
+        return jsonify({"error": "Asistente en modo simulado: falta ANTHROPIC_API_KEY"}), 503
 
     data = request.get_json(silent=True) or {}
     message = (data.get("message") or "").strip()[:MAX_MESSAGE_LENGTH]
@@ -202,8 +187,17 @@ def assistant_chat():
     last_query = data.get("last_query") if isinstance(data.get("last_query"), dict) else None
 
     try:
-        raw = call_model(settings, system_prompt(now_text, last_query), history + [{"role": "user", "content": message}])
-        return jsonify(clean_result(raw)), 200
-    except (urllib.error.URLError, ValueError, KeyError, json.JSONDecodeError, TimeoutError) as error:
+        result = call_claude(system_prompt(now_text, last_query), history + [{"role": "user", "content": message}])
+        return jsonify(clean_result(result)), 200
+    except anthropic.AuthenticationError:
+        print("Assistant error: ANTHROPIC_API_KEY no válida")
+    except anthropic.RateLimitError:
+        print("Assistant error: límite de peticiones")
+    except anthropic.APIStatusError as error:
+        print("Assistant error:", error.status_code, error.message)
+    except anthropic.APIConnectionError as error:
+        print("Assistant error: sin conexión", error)
+    except (ValueError, StopIteration, json.JSONDecodeError) as error:
         print("Assistant error:", error)
-        return jsonify({"error": "El asistente no está disponible ahora mismo"}), 502
+    # El frontend cae al modo simulado si recibe un error
+    return jsonify({"error": "El asistente no está disponible ahora mismo"}), 502

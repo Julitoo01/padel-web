@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { respond, SUGGESTIONS, dayLabel, durationLabel, formatEuros } from "../assistant/engine.js";
-import { clubMinutes } from "../assistant/parser.js";
+import { clubMinutes, minutesToHHMM } from "../assistant/parser.js";
 import "../assistant/assistant.css";
 
 const STORAGE_KEY = "pw-assistant";
@@ -21,6 +21,18 @@ const loadState = () => {
   }
   return { messages: [WELCOME], context: {}, open: false };
 };
+
+// Búsqueda anterior con horas legibles para la IA
+const readableQuery = (q) =>
+  q
+    ? {
+        date: q.date,
+        time: q.time != null ? minutesToHHMM(q.time) : null,
+        from: q.from != null ? minutesToHHMM(q.from) : null,
+        to: q.to != null ? minutesToHHMM(q.to) : null,
+        duration: q.duration,
+      }
+    : null;
 
 // Fecha y hora locales del jugador, sin pasar a UTC
 const localNow = () => {
@@ -113,7 +125,7 @@ export const ClubAssistant = () => {
         message: text,
         history,
         now: localNow(),
-        last_query: context?.lastQuery || null,
+        last_query: readableQuery(context?.lastQuery),
       }),
     });
     if (!response.ok) throw new Error("IA no disponible");
