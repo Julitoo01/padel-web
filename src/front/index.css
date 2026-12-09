@@ -419,6 +419,8 @@ h1, h2, h3, h4, h5, .display-1, .display-2, .display-3, .display-4, .pw-heading 
   border-radius: 10px;
 }
 .pw-booking-bar span::first-letter { text-transform: uppercase; }
+.pw-booking-info { display: flex; flex-direction: column; gap: 0.15rem; }
+.pw-booking-info small { color: var(--pw-muted); font-size: 0.8125rem; }
 .pw-booking-bar .pw-nowrap { white-space: nowrap; }
 
 .pw-duration {

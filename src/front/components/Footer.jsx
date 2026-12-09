@@ -2,7 +2,9 @@ import { Link } from "react-router-dom";
 
 export const Footer = () => {
   const clubLocationUrl =
-    import.meta.env.VITE_CLUB_LOCATION_URL || "https://www.google.com/maps";
+    import.meta.env.VITE_CLUB_LOCATION_URL ||
+    "https://www.google.com/maps/search/?api=1&query=A+Coru%C3%B1a";
+  const clubAddress = import.meta.env.VITE_CLUB_ADDRESS || "A Coruña, España";
 
   return (
     <footer className="pw-footer">
@@ -11,7 +13,7 @@ export const Footer = () => {
           PadelWeb
         </Link>
 
-        <span>Padel Pals, Abhur Al Junoobiyah, Jeddah 23734, Arabia Saudí</span>
+        <span>{clubAddress}</span>
 
         <a href={clubLocationUrl} target="_blank" rel="noreferrer">
           <i className="fa-solid fa-location-dot me-2" aria-hidden="true"></i>

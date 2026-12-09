@@ -64,6 +64,7 @@ export const Courts = () => {
   const [loading, setLoading] = useState(true);
   const [gridLoading, setGridLoading] = useState(false);
   const [message, setMessage] = useState("");
+  const [paying, setPaying] = useState(false);
   const [error, setError] = useState("");
 
   const getLoggedUser = () => {
@@ -219,6 +220,7 @@ export const Courts = () => {
     try {
       setError("");
       setMessage("");
+      setPaying(true);
 
       const response = await fetch(`${backendUrl}/api/court-reservations`, {
         method: "POST",
@@ -236,14 +238,14 @@ export const Courts = () => {
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Error al crear la reserva");
 
-      setMessage(
-        `Reserva hecha: ${selection.court.name}, ${selection.start_time}–${selection.end_time}`
-      );
-      setSelection(null);
-      loadWeek();
+      const checkoutUrl = data.checkout_url;
+      if (!checkoutUrl) throw new Error("No se pudo iniciar el pago");
+      if (checkoutUrl.startsWith("/")) navigate(checkoutUrl);
+      else window.location.assign(checkoutUrl);
     } catch (err) {
       console.error(err);
       setError(err.message || "No se pudo crear la reserva");
+      setPaying(false);
     }
   };
 
@@ -407,13 +409,16 @@ export const Courts = () => {
 
       {selection && (
         <form className="pw-booking-bar" onSubmit={handleReservationSubmit}>
-          <span>
-            <strong>{selection.court.name}</strong> ·{" "}
-            {dayLabel(selection.date, { weekday: "long", day: "numeric", month: "long" })} ·{" "}
-            <span className="pw-nowrap">{selection.start_time}–{selection.end_time}</span>
-          </span>
-          <button className="btn btn-success" type="submit">
-            Reservar · {formatPrice(selection.price)}
+          <div className="pw-booking-info">
+            <span>
+              <strong>{selection.court.name}</strong> ·{" "}
+              {dayLabel(selection.date, { weekday: "long", day: "numeric", month: "long" })} ·{" "}
+              <span className="pw-nowrap">{selection.start_time}–{selection.end_time}</span>
+            </span>
+            <small>La pista solo queda reservada cuando se completa el pago.</small>
+          </div>
+          <button className="btn btn-success" type="submit" disabled={paying}>
+            {paying ? "Abriendo el pago…" : `Pagar y reservar · ${formatPrice(selection.price)}`}
           </button>
         </form>
       )}
