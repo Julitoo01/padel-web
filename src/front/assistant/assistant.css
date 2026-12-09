@@ -200,6 +200,8 @@
     border: 0;
   }
   .pw-assistant-panel + .pw-assistant-launcher { display: none; }
+  /* Hueco al final del pie para que el botón del chat no tape sus enlaces */
+  .pw-footer { padding-bottom: 84px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
