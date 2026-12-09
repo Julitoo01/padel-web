@@ -3,6 +3,7 @@ from flask import Blueprint, request, jsonify
 from datetime import datetime, time, timedelta
 from werkzeug.security import generate_password_hash, check_password_hash
 from flask_jwt_extended import create_access_token
+import stripe
 from sqlalchemy.orm.attributes import flag_modified
 
 from api.models import (
@@ -16,6 +17,7 @@ from api.models import (
     TournamentRegistration,
     Ranking,
 )
+from api.payments import release_expired_holds, start_checkout, payments_available
 
 api = Blueprint("api", __name__)
 
@@ -516,6 +518,7 @@ def get_court_time_units():
 
 @api.route("/courts/<int:court_id>/availability", methods=["GET"])
 def get_court_availability(court_id):
+    release_expired_holds()
     court = Court.query.get(court_id)
 
     if court is None:
@@ -680,6 +683,12 @@ def get_court_reservations():
 
 @api.route("/court-reservations", methods=["POST"])
 def create_court_reservation():
+    # La reserva queda pendiente hasta que se paga (ver api/payments.py)
+    release_expired_holds()
+
+    if not payments_available():
+        return jsonify({"error": "Los pagos no están configurados. No se pueden hacer reservas ahora mismo."}), 503
+
     data = request.get_json()
 
     if not data:
@@ -784,20 +793,23 @@ def create_court_reservation():
                 "error": "Esta pista ya está reservada en ese horario"
             }), 400
 
+    # El precio se calcula en el servidor, nunca se acepta el que manda el navegador
     reservation = CourtReservation(
         user_id=data.get("user_id"),
         court_id=data.get("court_id"),
         date=reservation_date,
         start_time=start_time,
         end_time=end_time,
-        price=data.get("price", 0),
-        status="confirmed",
+        price=round(float(court.price_per_hour or 0) * duration_minutes / 60, 2),
     )
 
-    db.session.add(reservation)
-    db.session.commit()
+    try:
+        checkout_url = start_checkout(reservation, user)
+    except stripe.error.StripeError as error:
+        print("Stripe error:", error)
+        return jsonify({"error": "No se pudo iniciar el pago. Inténtalo de nuevo."}), 502
 
-    return jsonify(reservation.serialize()), 201
+    return jsonify({**reservation.serialize(), "checkout_url": checkout_url}), 201
 
 
 @api.route("/court-reservations/<int:reservation_id>", methods=["DELETE"])

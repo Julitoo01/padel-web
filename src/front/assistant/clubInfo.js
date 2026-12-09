@@ -4,7 +4,8 @@ const env = (typeof import.meta.env === "object" && import.meta.env) || {};
 export const CLUB = {
   name: env.VITE_CLUB_NAME || "el club",
   phone: env.VITE_CLUB_PHONE || "",
-  address: env.VITE_CLUB_ADDRESS || "",
+  // Misma dirección que el pie de página
+  address: env.VITE_CLUB_ADDRESS || "Padel Pals, Abhur Al Junoobiyah, Jeddah 23734, Arabia Saudí",
   locationUrl: env.VITE_CLUB_LOCATION_URL || "",
   courts: 6,
   courtType: "indoor de cristal",

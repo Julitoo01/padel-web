@@ -5,6 +5,7 @@ import { clubMinutes, minutesToHHMM } from "../assistant/parser.js";
 import "../assistant/assistant.css";
 
 const STORAGE_KEY = "pw-assistant";
+const HOLD_MINUTES = 30;
 
 const WELCOME = {
   from: "bot",
@@ -171,7 +172,7 @@ export const ClubAssistant = () => {
     if (!user) {
       push({
         from: "bot",
-        text: "Para reservar necesitas iniciar sesión. Tu conversación se queda guardada: vuelve aquí cuando entres.",
+        text: "Para reservar y pagar necesitas iniciar sesión. Tu conversación se queda guardada: vuelve aquí cuando entres.",
         actions: [
           { type: "navigate", label: "Iniciar sesión", to: "/login" },
           { type: "navigate", label: "Crear cuenta", to: "/register" },
@@ -194,28 +195,36 @@ export const ClubAssistant = () => {
           date: slot.date,
           start_time: slot.start_time,
           end_time: slot.end_time,
-          price: slot.price,
         }),
       });
       const data = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(data.error || "No se pudo hacer la reserva");
+      if (!response.ok) throw new Error(data.error || "No se pudo iniciar la reserva");
+      if (!data.checkout_url) throw new Error("No se pudo iniciar el pago");
       setMessages((prev) => prev.map((m, i) => (i === index ? { ...m, done: true } : m)));
       push({
         from: "bot",
-        text: `Reserva confirmada: ${slot.court_name}, ${dayLabel(slot.club_day || slot.date)}, de ${slot.start_time} a ${slot.end_time}. ${formatEuros(slot.price)}.`,
-        actions: [
-          { type: "navigate", label: "Ver la parrilla", to: "/courts" },
-          { type: "say", label: "Otra reserva", text: "Quiero otra pista" },
-        ],
+        text: `Te guardo la ${slot.court_name} ${HOLD_MINUTES} minutos mientras pagas. La reserva se confirma cuando se completa el pago.`,
       });
+      goToCheckout(data.checkout_url);
     } catch (e) {
       push({
         from: "bot",
-        text: `${e.message}. Puede que alguien la haya reservado hace un momento; te busco otra hora si quieres.`,
+        text: `${e.message.replace(/\.$/, "")}. Si alguien acaba de cogerla, te busco otra hora.`,
         actions: [{ type: "say", label: "Buscar otra", text: `¿Y a otra hora?` }],
       });
     } finally {
       setBusy(false);
+    }
+  };
+
+  // Stripe es otra web; en local o en la vista previa la URL es de esta misma web
+  const goToCheckout = (url) => {
+    setOpen(false); // al volver del pago se ve la página de confirmación sin el chat encima
+    const origin = window.location.origin;
+    if (url.startsWith("/") || url.startsWith(origin)) {
+      navigate(url.startsWith(origin) ? url.slice(origin.length) : url);
+    } else {
+      window.location.assign(url);
     }
   };
 
@@ -274,11 +283,14 @@ export const ClubAssistant = () => {
                       {m.confirm.start_time}–{m.confirm.end_time} · {durationLabel(m.confirm.duration)}
                     </div>
                     {m.done ? (
-                      <div className="pw-confirm-done">Reservada</div>
+                      <div className="pw-confirm-done">Pendiente de pago</div>
                     ) : (
-                      <button type="button" className="btn pw-btn-accent w-100 mt-2" disabled={busy} onClick={() => confirmBooking(m.confirm, i)}>
-                        Reservar · {formatEuros(m.confirm.price)}
-                      </button>
+                      <>
+                        <button type="button" className="btn pw-btn-accent w-100 mt-2" disabled={busy} onClick={() => confirmBooking(m.confirm, i)}>
+                          Pagar y reservar · {formatEuros(m.confirm.price)}
+                        </button>
+                        <div className="pw-confirm-note">La pista solo queda reservada cuando se completa el pago.</div>
+                      </>
                     )}
                   </div>
                 )}

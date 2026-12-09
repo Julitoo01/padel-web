@@ -130,7 +130,8 @@
   color: var(--pw-muted, #4a5668);
 }
 .pw-confirm-title { color: var(--pw-dark, #0e1b2c); font-weight: 700; font-size: 1rem; }
-.pw-confirm-done { margin-top: 8px; color: #2e9e5b; font-weight: 700; }
+.pw-confirm-done { margin-top: 8px; color: var(--pw-dark, #0e1b2c); font-weight: 700; }
+.pw-confirm-note { margin-top: 6px; font-size: 0.8rem; color: var(--pw-muted, #4a5668); }
 
 .pw-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .pw-chips button {
