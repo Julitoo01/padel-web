@@ -582,27 +582,15 @@ export const Tournaments = () => {
 
   return (
     <div className="container my-5">
-      <h1 className="fw-bold mb-3">Torneos</h1>
-
-      <p className="text-muted">
-        Consulta los torneos disponibles e inscribe a tu pareja. Los inscritos
-        no se mostrarán hasta que se cierren las inscripciones.
-      </p>
+      <div className="pw-page-head">
+        <div>
+          <h1 className="fw-bold mb-2">Torneos</h1>
+          <p className="text-muted mb-0">Inscribe a tu pareja en los próximos torneos del club.</p>
+        </div>
+      </div>
 
       {!loggedUser && (
-        <div className="alert alert-warning">
-          Debes iniciar sesión para poder inscribirte a un torneo.
-        </div>
-      )}
-
-      {loggedUser && (
-        <div className="alert alert-info">
-          Jugador principal:{" "}
-          <strong>{loggedUser.name || loggedUser.email}</strong>
-          {loggedUser.role === "admin" && (
-            <span className="badge bg-dark ms-2">Admin</span>
-          )}
-        </div>
+        <div className="alert alert-warning">Inicia sesión para inscribirte en un torneo.</div>
       )}
 
       {loading && <p>Cargando torneos...</p>}
@@ -744,57 +732,59 @@ export const Tournaments = () => {
 
           return (
             <div className="col-md-4" key={tournament.id}>
-              <div className="card h-100 shadow-sm">
-                <div className="card-body d-flex flex-column">
-                  <h5 className="card-title fw-bold">{tournament.name}</h5>
+              <div className="card h-100">
+                <div className="card-body p-4 d-flex flex-column">
+                  <div className="d-flex justify-content-between align-items-start gap-2 mb-2">
+                    <span className="pw-date">
+                      {new Date(`${tournament.date}T12:00:00`).toLocaleDateString("es-ES", {
+                        weekday: "long",
+                        day: "numeric",
+                        month: "long",
+                      })}
+                    </span>
+                    {isClosed ? (
+                      <span className="pw-status pw-status-closed">Cerrado</span>
+                    ) : isFull ? (
+                      <span className="pw-status pw-status-full">Completo</span>
+                    ) : !hasEnoughPlaces ? (
+                      <span className="pw-status pw-status-last">Última plaza</span>
+                    ) : (
+                      <span className="pw-status pw-status-open">Abierto</span>
+                    )}
+                  </div>
 
-                  <p className="mb-1">
-                    <strong>Fecha:</strong> {tournament.date}
-                  </p>
-
-                  <p className="mb-1">
-                    <strong>Categoría:</strong>{" "}
-                    {tournament.category || "No especificada"}
-                  </p>
-
-                  <p className="mb-1">
-                    <strong>Nivel:</strong> {tournament.level || "Abierto"}
-                  </p>
-
-                  <p className="mb-1">
-                    <strong>Inscritos:</strong> {registeredPlayers}/{maxPlayers}
-                  </p>
-
-                  <p className="mb-1">
-                    <strong>Plazas disponibles:</strong>{" "}
-                    {availablePlaces > 0 ? availablePlaces : 0}
-                  </p>
-
-                  <p className="mb-1">
-                    <strong>Precio:</strong> {tournament.price} SAR
+                  <h2 className="h5 fw-bold mb-1">{tournament.name}</h2>
+                  <p className="text-muted small mb-3">
+                    {[tournament.category, tournament.level && `Nivel ${tournament.level}`]
+                      .filter(Boolean)
+                      .join(" · ") || "Abierto a todos los niveles"}
                   </p>
 
                   {tournament.description && (
-                    <p className="text-muted mt-2">
-                      {tournament.description}
-                    </p>
+                    <p className="text-muted small mb-3">{tournament.description}</p>
                   )}
 
-                  <p className="mt-auto">
-                    <strong>Estado:</strong>{" "}
-                    {isClosed ? (
-                      <span className="badge bg-secondary">Cerrado</span>
-                    ) : isFull ? (
-                      <span className="badge bg-danger">Completo</span>
-                    ) : !hasEnoughPlaces ? (
-                      <span className="badge bg-warning text-dark">
-                        Solo queda 1 plaza
-                      </span>
-                    ) : (
-                      <span className="badge bg-success">Abierto</span>
-                    )}
-                  </p>
+                  <div className="pw-places mb-1">
+                    <span>
+                      {registeredPlayers}/{maxPlayers} jugadores
+                    </span>
+                    <strong>
+                      {new Intl.NumberFormat("es-ES", {
+                        style: "currency",
+                        currency: "EUR",
+                        minimumFractionDigits: 0,
+                      }).format(Number(tournament.price || 0))}
+                    </strong>
+                  </div>
+                  <div className="pw-progress mb-3" aria-hidden="true">
+                    <span
+                      style={{
+                        width: `${maxPlayers ? Math.min(100, (registeredPlayers / maxPlayers) * 100) : 0}%`,
+                      }}
+                    ></span>
+                  </div>
 
+                  <div className="mt-auto"></div>
                   {isClosed ? (
                     <button
                       className="btn btn-outline-dark w-100"
@@ -1229,7 +1219,7 @@ export const Tournaments = () => {
                   <input
                     type="text"
                     className="form-control"
-                    value={`${selectedTournament.price} SAR`}
+                    value={`${selectedTournament.price} €`}
                     disabled
                   />
                 </div>

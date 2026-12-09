@@ -252,8 +252,8 @@ export const Ranking = () => {
           <h1 className="fw-bold mb-2">Ranking</h1>
 
           <p className="text-muted mb-0">
-            Clasificación general según porcentaje de victorias. Para entrar en
-            ranking oficial necesitas mínimo 5 partidos jugados.
+            Ordenado por porcentaje de victorias. Se entra en la clasificación
+            a partir de 5 partidos.
           </p>
         </div>
 
@@ -267,19 +267,9 @@ export const Ranking = () => {
         )}
       </div>
 
-      {loggedUser && (
-        <div className="alert alert-info">
-          Estás viendo el ranking como:{" "}
-          <strong>{loggedUser.name || loggedUser.email}</strong>
-          {loggedUser.role === "admin" && (
-            <span className="badge bg-dark ms-2">Admin</span>
-          )}
-        </div>
-      )}
-
       {!loggedUser && (
         <div className="alert alert-warning">
-          Debes iniciar sesión para subir resultados del ranking.
+          Inicia sesión para subir el resultado de un partido.
         </div>
       )}
 
@@ -506,17 +496,17 @@ export const Ranking = () => {
       )}
 
       {!loading && ranking.length > 0 && (
-        <div className="card shadow-sm">
+        <div className="card">
           <div className="table-responsive">
-            <table className="table table-striped table-hover align-middle mb-0">
-              <thead className="table-success">
+            <table className="table align-middle mb-0 pw-table">
+              <thead>
                 <tr>
                   <th>Posición</th>
                   <th>Jugador</th>
-                  <th>Partidos</th>
-                  <th>Victorias</th>
-                  <th>Derrotas</th>
-                  <th>Ratio victorias</th>
+                  <th className="text-end">Partidos</th>
+                  <th className="text-end">Victorias</th>
+                  <th className="text-end">Derrotas</th>
+                  <th className="text-end">% victorias</th>
                   <th>Estado</th>
                 </tr>
               </thead>
@@ -530,37 +520,34 @@ export const Ranking = () => {
                   return (
                     <tr
                       key={player.id}
-                      className={isCurrentUser ? "table-warning fw-bold" : ""}
+                      className={isCurrentUser ? "pw-row-me" : ""}
                     >
                       <td>
                         {player.is_eligible ? (
                           <>
-                            {player.position === 1 && "🥇"}
-                            {player.position === 2 && "🥈"}
-                            {player.position === 3 && "🥉"}
-                            {player.position > 3 && player.position}
+                            <span className={`pw-pos ${player.position <= 3 ? "pw-pos-top" : ""}`}>
+                              {player.position}
+                            </span>
                           </>
                         ) : (
-                          "-"
+                          <span className="text-muted">–</span>
                         )}
                       </td>
 
                       <td>
                         {player.player}
                         {isCurrentUser && (
-                          <span className="badge bg-warning text-dark ms-2">
-                            Tú
-                          </span>
+                          <span className="pw-tag ms-2">Tú</span>
                         )}
                       </td>
 
-                      <td>{player.matches_played}</td>
+                      <td className="text-end">{player.matches_played}</td>
 
-                      <td>{player.wins}</td>
+                      <td className="text-end">{player.wins}</td>
 
-                      <td>{player.losses}</td>
+                      <td className="text-end">{player.losses}</td>
 
-                      <td>
+                      <td className="text-end fw-semibold">
                         {player.matches_played > 0
                           ? `${player.win_ratio}%`
                           : "0%"}
@@ -568,12 +555,10 @@ export const Ranking = () => {
 
                       <td>
                         {player.is_eligible ? (
-                          <span className="badge bg-success">
-                            Clasificado
-                          </span>
+                          <span className="pw-status pw-status-open">Clasificado</span>
                         ) : (
-                          <span className="badge bg-warning text-dark">
-                            Necesita 5 partidos
+                          <span className="text-muted small">
+                            {5 - player.matches_played === 1 ? "Falta 1 partido" : `Faltan ${Math.max(0, 5 - player.matches_played)} partidos`}
                           </span>
                         )}
                       </td>
