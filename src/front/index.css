@@ -488,3 +488,67 @@ h1, h2, h3, h4, h5, .display-1, .display-2, .display-3, .display-4, .pw-heading 
   font-size: 0.85rem;
 }
 .pw-pos-top { background: var(--pw-dark); color: var(--pw-accent); }
+
+/* ---------- Galería de la portada ---------- */
+.pw-gallery {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-rows: repeat(2, 220px);
+  gap: 12px;
+}
+.pw-photo {
+  position: relative;
+  margin: 0;
+  border-radius: var(--pw-radius);
+  overflow: hidden;
+  background: var(--pw-primary);
+}
+.pw-photo-main { grid-column: span 2; grid-row: span 2; }
+.pw-photo img,
+.pw-photo-placeholder {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.pw-photo-placeholder {
+  background: linear-gradient(160deg, var(--pw-primary), var(--pw-dark));
+  color: rgba(255, 255, 255, 0.18);
+}
+.pw-photo:nth-child(2) .pw-photo-placeholder { background: linear-gradient(160deg, #1B4A78, var(--pw-primary)); }
+.pw-photo:nth-child(3) .pw-photo-placeholder { background: linear-gradient(160deg, #24384F, var(--pw-dark)); }
+.pw-photo:nth-child(4) .pw-photo-placeholder { background: linear-gradient(160deg, var(--pw-dark), #1B4A78); }
+.pw-photo-art { width: 100%; height: 100%; padding: 12%; }
+.pw-photo figcaption {
+  position: absolute;
+  inset: auto 0 0 0;
+  padding: 2.5rem 1.1rem 1rem;
+  color: #fff;
+  background: linear-gradient(to top, rgba(14, 27, 44, 0.85), rgba(14, 27, 44, 0));
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+.pw-photo figcaption strong { font-family: var(--pw-font-heading); font-weight: 600; font-size: 1.05rem; }
+.pw-photo figcaption span { font-size: 0.85rem; color: var(--pw-on-dark-muted); }
+.pw-photo-main figcaption strong { font-size: 1.5rem; }
+
+/* Móvil y tablet: carrusel deslizable */
+@media (max-width: 767px) {
+  .pw-gallery {
+    display: flex;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    grid-template-rows: none;
+    margin-inline: calc(var(--bs-gutter-x, 1.5rem) * -0.5);
+    padding-inline: calc(var(--bs-gutter-x, 1.5rem) * 0.5);
+    scrollbar-width: none;
+  }
+  .pw-gallery::-webkit-scrollbar { display: none; }
+  .pw-photo, .pw-photo-main {
+    flex: 0 0 82%;
+    height: 240px;
+    scroll-snap-align: start;
+  }
+  .pw-photo-main figcaption strong { font-size: 1.15rem; }
+}
