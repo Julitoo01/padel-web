@@ -1,6 +1,6 @@
 import random
 from flask import Blueprint, request, jsonify
-from datetime import datetime, timedelta
+from datetime import datetime, time, timedelta
 from werkzeug.security import generate_password_hash, check_password_hash
 from flask_jwt_extended import create_access_token
 from sqlalchemy.orm.attributes import flag_modified
@@ -494,6 +494,26 @@ def get_court(court_id):
     return jsonify(court.serialize()), 200
 
 
+# Horario del club para las pistas (cierra de madrugada, al día siguiente)
+COURT_OPENING_TIME = time(16, 0)
+COURT_CLOSING_TIME = time(2, 30)
+COURT_UNIT_MINUTES = 30
+
+
+def get_court_time_units():
+    """Franjas de 30 minutos desde la apertura hasta el cierre: [("16:00", "16:30"), ...]."""
+    units = []
+    current = datetime.combine(datetime.today(), COURT_OPENING_TIME)
+    closing = datetime.combine(datetime.today() + timedelta(days=1), COURT_CLOSING_TIME)
+
+    while current < closing:
+        unit_end = current + timedelta(minutes=COURT_UNIT_MINUTES)
+        units.append((current.strftime("%H:%M"), unit_end.strftime("%H:%M")))
+        current = unit_end
+
+    return units
+
+
 @api.route("/courts/<int:court_id>/availability", methods=["GET"])
 def get_court_availability(court_id):
     court = Court.query.get(court_id)
@@ -510,15 +530,9 @@ def get_court_availability(court_id):
 
     week_start = selected_date - timedelta(days=selected_date.weekday())
 
-    court_slots = [
-        ("16:00", "17:30"),
-        ("17:30", "19:00"),
-        ("19:00", "20:30"),
-        ("20:30", "22:00"),
-        ("22:00", "23:30"),
-        ("23:30", "01:00"),
-        ("01:00", "02:30"),
-    ]
+    # Franjas de 30 minutos entre la apertura y el cierre del club.
+    # El frontend combina 2 o 3 franjas seguidas para reservas de 1h o 1h30.
+    court_slots = get_court_time_units()
 
     week_days = []
 
@@ -530,7 +544,7 @@ def get_court_availability(court_id):
             slot_start = parse_time(slot_start_string)
             slot_end = parse_time(slot_end_string)
 
-            if slot_start_string in ["00:00", "00:30", "01:00", "01:30", "02:00"]:
+            if slot_start < COURT_OPENING_TIME:
                 slot_date = current_date + timedelta(days=1)
             else:
                 slot_date = current_date
@@ -714,22 +728,27 @@ def create_court_reservation():
             "error": "Las reservas de pista deben ser de 1 hora o de 1 hora y media"
         }), 400
 
-    allowed_slots = [
-        ("16:00", "17:30"),
-        ("17:30", "19:00"),
-        ("19:00", "20:30"),
-        ("20:30", "22:00"),
-        ("22:00", "23:30"),
-        ("23:30", "01:00"),
-        ("01:00", "02:30"),
-    ]
-
-    # Las reservas empiezan siempre al inicio de un bloque; pueden durar 1h o 1h30
-    allowed_starts = [slot_start for slot_start, _ in allowed_slots]
-
-    if start_time.strftime("%H:%M") not in allowed_starts:
+    # Se puede empezar en cualquier franja de 30 minutos, siempre que la
+    # reserva termine antes del cierre del club.
+    if start_time.minute not in (0, 30):
         return jsonify({
-            "error": "Horario no permitido. Las reservas empiezan al inicio de cada bloque entre 16:00 y 01:00"
+            "error": "Las reservas empiezan en punto o y media"
+        }), 400
+
+    opening_datetime = datetime.combine(reservation_date, COURT_OPENING_TIME)
+    if start_time < COURT_OPENING_TIME:
+        # Reservas de madrugada: pertenecen a la jornada del día anterior
+        opening_datetime = opening_datetime - timedelta(days=1)
+    closing_datetime = datetime.combine(
+        opening_datetime.date() + timedelta(days=1), COURT_CLOSING_TIME
+    )
+
+    if (
+        reservation_start_datetime < opening_datetime
+        or reservation_end_datetime > closing_datetime
+    ):
+        return jsonify({
+            "error": "Horario no permitido. Las pistas se reservan entre las 16:00 y las 02:30"
         }), 400
 
     candidate_start_date = reservation_start_datetime.date() - timedelta(days=1)

@@ -122,50 +122,72 @@ export const Courts = () => {
   );
 
   // Horas del día elegido (unión de todas las pistas) y estado de cada casilla
-  const { times, slotFor } = useMemo(() => {
+  // Franjas de 30 min del día elegido (en el orden del servidor: la noche pasa de 23:30 a 00:00)
+  const { times, slotAt } = useMemo(() => {
     const map = {};
-    const timeSet = new Map();
+    const timeList = [];
     courts.forEach((court) => {
       const day = availability[court.id]?.days?.find((d) => d.date === selectedDate);
       (day?.slots || []).forEach((slot) => {
         map[`${court.id}-${slot.start_time}`] = slot;
-        timeSet.set(slot.start_time, slot.end_time);
+        if (!timeList.includes(slot.start_time)) timeList.push(slot.start_time);
       });
     });
     return {
-      // se respeta el orden del servidor (la noche pasa de 23:30 a 01:00)
-      times: [...timeSet.entries()],
-      slotFor: (courtId, time) => map[`${courtId}-${time}`],
+      times: timeList,
+      slotAt: (courtId, index) => map[`${courtId}-${timeList[index]}`],
     };
   }, [availability, courts, selectedDate]);
 
-  const cellState = (court, time) => {
-    const slot = slotFor(court.id, time);
+  const unitsNeeded = duration / 30;
+
+  const unitState = (court, index) => {
+    const slot = slotAt(court.id, index);
     if (!slot) return "none";
-    if (isPastSlot(slot.date || selectedDate, time)) return "past";
+    if (isPastSlot(slot.date || selectedDate, slot.start_time)) return "past";
     if (!slot.available) return "busy";
-    if (
-      selection &&
-      selection.court.id === court.id &&
-      selection.day === selectedDate &&
-      selection.start_time === time
-    ) {
-      return "selected";
-    }
     return "free";
   };
 
-  const freeCount = (time) =>
-    courts.filter((court) => cellState(court, time) === "free" || cellState(court, time) === "selected").length;
+  // ¿Se puede empezar aquí una reserva de la duración elegida?
+  const canStartAt = (court, index) => {
+    for (let i = index; i < index + unitsNeeded; i += 1) {
+      if (i >= times.length || unitState(court, i) !== "free") return false;
+    }
+    return true;
+  };
 
-  const pickSlot = (court, time) => {
-    const slot = slotFor(court.id, time);
-    if (!slot) return;
+  const isSelected = (court, index) =>
+    selection &&
+    selection.court.id === court.id &&
+    selection.day === selectedDate &&
+    index >= selection.index &&
+    index < selection.index + selection.units;
+
+  const cellState = (court, index) => {
+    if (isSelected(court, index)) return "selected";
+    return unitState(court, index);
+  };
+
+  const freeCount = (index) => courts.filter((court) => canStartAt(court, index)).length;
+
+  const pickSlot = (court, index) => {
     setMessage("");
     setError("");
+
+    if (!canStartAt(court, index)) {
+      setError(
+        `Desde las ${times[index]} no queda ${duration === 90 ? "1h 30min" : "1 hora"} libre en ${court.name}. Prueba otra hora${duration === 90 ? " o reserva 1 hora" : ""}.`
+      );
+      return;
+    }
+
+    const slot = slotAt(court.id, index);
     setSelection({
       court,
       day: selectedDate,
+      index,
+      units: unitsNeeded,
       date: slot.date || selectedDate,
       start_time: slot.start_time,
       end_time: addMinutes(slot.start_time, duration),
@@ -230,14 +252,10 @@ export const Courts = () => {
 
   const changeDuration = (minutes) => {
     setDuration(minutes);
-    if (selection) {
-      setSelection({
-        ...selection,
-        end_time: addMinutes(selection.start_time, minutes),
-        price: calculateReservationPrice(selection.court, minutes),
-      });
-    }
+    setSelection(null);
+    setError("");
   };
+
   const types = [...new Set(courts.map((court) => court.court_type).filter(Boolean))];
   const disablePreviousWeek = weekStart <= formatDate(getMonday(new Date()));
 
@@ -349,14 +367,14 @@ export const Courts = () => {
                     </tr>
                   </thead>
                   <tbody>
-                    {times.map(([time]) => (
-                      <tr key={time}>
+                    {times.map((time, index) => (
+                      <tr key={time} className={time.endsWith(":00") ? "pw-row-hour" : "pw-row-half"}>
                         <th scope="row" className="pw-grid-time">
                           {time}
-                          <small>{freeCount(time)} libres</small>
+                          <small>{freeCount(index)} {freeCount(index) === 1 ? "libre" : "libres"}</small>
                         </th>
                         {courts.map((court) => {
-                          const state = cellState(court, time);
+                          const state = cellState(court, index);
                           const label = {
                             free: "Libre",
                             busy: "Ocupada",
@@ -369,13 +387,11 @@ export const Courts = () => {
                               <button
                                 type="button"
                                 className={`pw-cell pw-cell-${state}`}
-                                disabled={state !== "free" && state !== "selected"}
-                                onClick={() => pickSlot(court, time)}
+                                disabled={state !== "free"}
+                                onClick={() => pickSlot(court, index)}
                                 aria-pressed={state === "selected"}
-                                aria-label={`${court.name}, ${time}–${addMinutes(time, duration)}: ${label}`}
-                              >
-                                <span className="pw-full">{label}</span>
-                              </button>
+                                aria-label={`${court.name}, ${time}: ${label}`}
+                              ></button>
                             </td>
                           );
                         })}
