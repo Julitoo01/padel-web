@@ -46,7 +46,7 @@ export const Home = () => {
             </Link>
           </div>
 
-          <dl className="pw-facts">
+          <dl className="pw-hero-facts">
             {clubFacts.map((fact) => (
               <div key={fact.label}>
                 <dt>{fact.label}</dt>

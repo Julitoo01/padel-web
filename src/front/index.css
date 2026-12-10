@@ -318,7 +318,7 @@ h1, h2, h3, h4, h5, .display-1, .display-2, .display-3, .display-4, .pw-heading 
 .pw-pagehead .pw-contact-label { color: var(--pw-on-dark-muted); font-size: 0.85rem; }
 
 /* Cifras de la portada */
-.pw-facts {
+.pw-hero-facts {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 1.5rem;
@@ -326,7 +326,7 @@ h1, h2, h3, h4, h5, .display-1, .display-2, .display-3, .display-4, .pw-heading 
   padding-top: 1.75rem;
   border-top: 1px solid rgba(255, 255, 255, 0.12);
 }
-.pw-facts dd {
+.pw-hero-facts dd {
   order: -1;
   margin: 0;
   font-family: var(--pw-font-heading);
@@ -334,11 +334,11 @@ h1, h2, h3, h4, h5, .display-1, .display-2, .display-3, .display-4, .pw-heading 
   font-size: 1.6rem;
   color: #fff;
 }
-.pw-facts div { display: flex; flex-direction: column; }
-.pw-facts dt { font-weight: 400; font-size: 0.875rem; color: var(--pw-on-dark-muted); }
+.pw-hero-facts div { display: flex; flex-direction: column; }
+.pw-hero-facts dt { font-weight: 400; font-size: 0.875rem; color: var(--pw-on-dark-muted); }
 @media (max-width: 767px) {
-  .pw-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .pw-facts dd { font-size: 1.3rem; }
+  .pw-hero-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .pw-hero-facts dd { font-size: 1.3rem; }
 }
 
 /* ---------- Cabecera de página y profesores ---------- */
