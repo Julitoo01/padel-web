@@ -15,6 +15,7 @@ import { Login } from "./pages/Login";
 import { Register } from "./pages/Register";
 import { PaymentSuccess } from "./pages/PaymentSuccess";
 import { PaymentCancel } from "./pages/PaymentCancel";
+import { ClubPanel } from "./pages/ClubPanel";
 
 export const router = createBrowserRouter(
   createRoutesFromElements(
@@ -29,6 +30,7 @@ export const router = createBrowserRouter(
       <Route path="register" element={<Register />} />
       <Route path="payment-success" element={<PaymentSuccess />} />
       <Route path="payment-cancel" element={<PaymentCancel />} />
+      <Route path="club" element={<ClubPanel />} />
     </Route>
   )
 );

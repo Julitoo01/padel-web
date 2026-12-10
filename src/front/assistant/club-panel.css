@@ -1,0 +1,68 @@
+/* Panel del club */
+.pw-club .pw-duration { margin-bottom: 0; }
+.pw-club .pw-duration button { min-height: 32px; font-size: 0.85rem; }
+.pw-club-day { display: flex; align-items: center; gap: 0.5rem; }
+.pw-club-day input { width: auto; }
+
+.pw-kpis {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1rem;
+}
+.pw-kpi {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  padding: 1rem 1.25rem;
+  background: var(--pw-surface);
+  border: 1px solid var(--pw-border);
+  border-radius: var(--pw-radius);
+}
+.pw-kpi-label { font-size: 0.85rem; color: var(--pw-muted); }
+.pw-kpi-value { font-family: var(--pw-font-heading); font-size: 2rem; font-weight: 600; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.pw-kpi-note { font-size: 0.8rem; color: var(--pw-muted); }
+
+.pw-chart { position: relative; }
+.pw-chart-scroll { overflow-x: auto; }
+.pw-chart svg { width: 100%; height: auto; display: block; overflow: visible; }
+.pw-chart-grid { stroke: var(--pw-border); stroke-width: 1; }
+.pw-chart-axis { font-size: 11px; fill: var(--pw-muted); font-family: var(--pw-font-body); }
+.pw-chart-bar { fill: #1D5C9E; }
+.pw-chart-bar.is-hover { fill: var(--pw-dark); }
+.pw-chart g:focus { outline: none; }
+.pw-chart g:focus-visible .pw-chart-bar { fill: var(--pw-dark); }
+.pw-chart-tip {
+  position: absolute;
+  margin-top: -8px;
+  transform: translate(-50%, -100%);
+  display: flex;
+  flex-direction: column;
+  padding: 6px 10px;
+  background: var(--pw-dark);
+  color: #fff;
+  border-radius: 8px;
+  font-size: 0.8rem;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.pw-chart-table summary { font-size: 0.85rem; color: var(--pw-primary); cursor: pointer; margin-top: 0.5rem; }
+
+.pw-weak { list-style: none; margin: 0 0 0.75rem; padding: 0; }
+.pw-weak li { padding: 0.75rem 0; border-top: 1px solid var(--pw-border); }
+.pw-weak li:first-child { border-top: 0; padding-top: 0; }
+.pw-weak-row { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
+.pw-weak-editor { margin-top: 0.75rem; }
+
+.pw-generated { margin-top: 1rem; }
+.pw-generated textarea { font-size: 0.92rem; }
+
+@media (max-width: 991px) {
+  .pw-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 575px) {
+  .pw-kpi-value { font-size: 1.6rem; }
+  .pw-weak-row { flex-direction: column; align-items: flex-start; gap: 0.5rem; }
+  .pw-club-day { width: 100%; }
+  /* En el móvil el gráfico mantiene un tamaño legible y se desliza */
+  .pw-chart-scroll svg { min-width: 560px; }
+}
