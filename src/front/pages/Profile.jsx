@@ -45,6 +45,15 @@ const endsAt = (item) => {
   return end;
 };
 
+const formatDuration = (item) => {
+  const [sh, sm] = item.start_time.split(":").map(Number);
+  const [eh, em] = item.end_time.split(":").map(Number);
+  const minutes = (eh * 60 + em - (sh * 60 + sm) + 24 * 60) % (24 * 60);
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  return [hours && `${hours} h`, rest && `${rest} min`].filter(Boolean).join(" ");
+};
+
 const getInitials = (user) => {
   const source = (user?.name || user?.email || "?").trim();
   const words = source.split(/\s+/).filter(Boolean);
@@ -77,18 +86,6 @@ const ReservationStatus = ({ item }) => {
 
   return <span className="pw-status pw-status-closed">{capitalize(item.status || "")}</span>;
 };
-
-const StatCard = ({ label, value, hint }) => (
-  <div className="col-6 col-lg-3">
-    <div className="card shadow-sm h-100">
-      <div className="card-body">
-        <div className="text-muted small fw-semibold mb-1">{label}</div>
-        <div className="pw-profile-stat">{value}</div>
-        {hint && <div className="text-muted small mt-1">{hint}</div>}
-      </div>
-    </div>
-  </div>
-);
 
 export const Profile = () => {
   const navigate = useNavigate();
@@ -210,192 +207,188 @@ export const Profile = () => {
     ? Math.max(ranking.minimum_matches_required - ranking.matches_played, 0)
     : null;
 
+  const rankingHint = ranking?.position
+    ? `de ${ranking.total_ranked} jugadores`
+    : matchesLeft === 1
+      ? "Falta 1 partido para clasificar"
+      : `Faltan ${matchesLeft} partidos para clasificar`;
+
   return (
-    <div className="container my-5">
+    <>
       {/* Cabecera */}
-      <div className="card shadow-sm mb-4">
-        <div className="card-body p-4 d-flex flex-wrap align-items-center gap-3">
-          <div className="pw-avatar pw-avatar-lg" aria-hidden="true">
+      <section className="pw-profile-hero">
+        <div className="container d-flex flex-wrap align-items-center gap-4">
+          <div className="pw-avatar pw-avatar-lg pw-avatar-accent" aria-hidden="true">
             {getInitials(user)}
           </div>
 
           <div className="flex-grow-1">
-            <h1 className="h2 fw-bold mb-1">{user.name || "Mi perfil"}</h1>
-            <div className="text-muted mb-2">{user.email}</div>
-            <div className="d-flex flex-wrap gap-2">
-              <span className="pw-tag">Nivel: {user.level || "sin indicar"}</span>
-              <span className="pw-tag">{ROLE_LABELS[user.role] || capitalize(user.role || "")}</span>
+            <div className="pw-eyebrow">Mi perfil</div>
+            <h1 className="pw-profile-name">{user.name || user.email}</h1>
+            <div className="pw-profile-meta">
+              <span>{user.email}</span>
+              <span>Nivel {user.level || "sin indicar"}</span>
+              <span>{ROLE_LABELS[user.role] || capitalize(user.role || "")}</span>
             </div>
           </div>
 
-          <div className="d-flex flex-wrap gap-2">
-            <Link className="btn btn-success" to="/courts">
-              Reservar pista
-            </Link>
-            <Link className="btn btn-outline-success" to="/tournaments">
-              Ver torneos
-            </Link>
+          <Link className="btn btn-success" to="/courts">
+            Reservar pista
+          </Link>
+        </div>
+      </section>
+
+      <div className="container pw-profile-body">
+        {/* Estadísticas */}
+        <div className="pw-kpis">
+          <div className="pw-kpi">
+            <div className="pw-kpi-label">Ranking</div>
+            <div className="pw-kpi-value">{ranking?.position ? `${ranking.position}º` : "—"}</div>
+            <div className="pw-kpi-hint">{ranking ? rankingHint : "Sin partidos registrados"}</div>
+          </div>
+          <div className="pw-kpi">
+            <div className="pw-kpi-label">Partidos</div>
+            <div className="pw-kpi-value">{ranking?.matches_played ?? 0}</div>
+            <div className="pw-kpi-hint">
+              {ranking ? `${ranking.wins} V · ${ranking.losses} D` : "—"}
+            </div>
+          </div>
+          <div className="pw-kpi">
+            <div className="pw-kpi-label">Victorias</div>
+            <div className="pw-kpi-value">{ranking?.win_ratio ?? 0}%</div>
+            <div className="pw-progress mt-2" aria-hidden="true">
+              <span style={{ width: `${ranking?.win_ratio ?? 0}%` }} />
+            </div>
+          </div>
+          <div className="pw-kpi">
+            <div className="pw-kpi-label">Próximas reservas</div>
+            <div className="pw-kpi-value">{upcoming.length}</div>
+            <div className="pw-kpi-hint">
+              {pendingCount > 0
+                ? `${pendingCount} ${pendingCount === 1 ? "pendiente" : "pendientes"} de pago`
+                : "Todas pagadas"}
+            </div>
           </div>
         </div>
-      </div>
 
-      {/* Ranking */}
-      <h2 className="h4 fw-bold mb-3">Tu ranking</h2>
-      {ranking ? (
-        <div className="row g-3 mb-5">
-          <StatCard
-            label="Posición"
-            value={ranking.position ? `${ranking.position}º` : "—"}
-            hint={
-              ranking.position
-                ? `de ${ranking.total_ranked} clasificados`
-                : `Te ${matchesLeft === 1 ? "falta 1 partido" : `faltan ${matchesLeft} partidos`} para entrar`
-            }
-          />
-          <StatCard label="Partidos" value={ranking.matches_played} />
-          <StatCard
-            label="Victorias"
-            value={ranking.wins}
-            hint={`${ranking.losses} ${ranking.losses === 1 ? "derrota" : "derrotas"}`}
-          />
-          <StatCard label="% de victorias" value={`${ranking.win_ratio}%`} />
-        </div>
-      ) : (
-        <div className="card shadow-sm mb-5">
-          <div className="card-body text-muted">
-            Todavía no apareces en el ranking. Juega un partido y sube el resultado en{" "}
-            <Link to="/ranking">Ranking</Link>.
-          </div>
-        </div>
-      )}
+        <div className="row g-4">
+          {/* Reservas */}
+          <div className="col-lg-8">
+            <div className="pw-block-head">
+              <h2>Próximas reservas</h2>
+              <Link to="/courts">Reservar pista</Link>
+            </div>
 
-      <div className="row g-4">
-        {/* Reservas */}
-        <div className="col-lg-7">
-          <div className="d-flex justify-content-between align-items-baseline mb-3">
-            <h2 className="h4 fw-bold mb-0">Próximas reservas</h2>
-            {pendingCount > 0 && (
-              <span className="text-muted small">
-                {pendingCount === 1 ? "1 pendiente de pago" : `${pendingCount} pendientes de pago`}
-              </span>
-            )}
-          </div>
-
-          <div className="card shadow-sm">
-            {upcoming.length === 0 ? (
-              <div className="card-body text-muted">
-                No tienes reservas próximas. <Link to="/courts">Reserva una pista</Link>.
-              </div>
-            ) : (
-              <ul className="list-group list-group-flush">
-                {upcoming.map((item) => (
-                  <li key={item.id} className="list-group-item py-3">
-                    <div className="d-flex justify-content-between align-items-start gap-3">
-                      <div>
-                        <span className="pw-date">{formatDay(item.date, item.start_time)}</span>
-                        <div className="fw-semibold">
-                          {item.start_time}–{item.end_time} · {item.title}
+            <div className="card shadow-sm">
+              {upcoming.length === 0 ? (
+                <div className="card-body text-muted">No tienes reservas próximas.</div>
+              ) : (
+                <ul className="list-group list-group-flush">
+                  {upcoming.map((item) => {
+                    const day = displayDay(item.date, item.start_time);
+                    return (
+                      <li key={item.id} className="list-group-item pw-booking">
+                        <div className="pw-datetile" aria-hidden="true">
+                          <span>{day.toLocaleDateString("es-ES", { weekday: "short" }).replace(".", "")}</span>
+                          <strong>{day.getDate()}</strong>
+                          <span>{day.toLocaleDateString("es-ES", { month: "short" }).replace(".", "")}</span>
                         </div>
-                        <div className="text-muted small">
-                          {item.detail} · {formatPrice(item.price)}
+                        <div className="flex-grow-1 min-w-0">
+                          <div className="fw-semibold text-truncate">{item.title}</div>
+                          <div className="text-muted small">
+                            {item.start_time}–{item.end_time} · {formatDuration(item)}
+                          </div>
+                          {item.status === "pending_payment" && item.hold_expires_at && (
+                            <div className="pw-hold">
+                              Pagar antes de las {formatHoldTime(item.hold_expires_at)}
+                            </div>
+                          )}
                         </div>
-                      </div>
-                      <div className="flex-shrink-0">
-                        <ReservationStatus item={item} />
-                      </div>
-                    </div>
-                    {item.status === "pending_payment" && (
-                      <div className="text-muted small mt-2">
-                        {item.hold_expires_at
-                          ? `Paga antes de las ${formatHoldTime(item.hold_expires_at)} o la pista se libera sola.`
-                          : "Si no se paga a tiempo, la pista se libera sola."}
-                      </div>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-
-          {past.length > 0 && (
-            <div className="mt-3">
-              <button
-                type="button"
-                className="btn btn-link px-0"
-                onClick={() => setShowPast((value) => !value)}
-              >
-                {showPast ? "Ocultar reservas pasadas" : `Ver reservas pasadas (${past.length})`}
-              </button>
-
-              {showPast && (
-                <div className="card shadow-sm mt-2">
-                  <ul className="list-group list-group-flush">
-                    {past.slice(0, 20).map((item) => (
-                      <li
-                        key={item.id}
-                        className="list-group-item d-flex justify-content-between gap-3 text-muted"
-                      >
-                        <span>
-                          {formatDay(item.date, item.start_time)} · {item.start_time} · {item.title}
-                        </span>
-                        <span>{formatPrice(item.price)}</span>
+                        <div className="text-end flex-shrink-0">
+                          <div className="fw-semibold mb-1">{formatPrice(item.price)}</div>
+                          <ReservationStatus item={item} />
+                        </div>
                       </li>
-                    ))}
-                  </ul>
+                    );
+                  })}
+                </ul>
+              )}
+
+              {past.length > 0 && (
+                <div className="card-footer bg-transparent">
+                  <button
+                    type="button"
+                    className="btn btn-link btn-sm px-0"
+                    onClick={() => setShowPast((value) => !value)}
+                  >
+                    {showPast ? "Ocultar historial" : `Historial (${past.length})`}
+                  </button>
+
+                  {showPast && (
+                    <ul className="list-unstyled mb-1 small">
+                      {past.slice(0, 20).map((item) => (
+                        <li key={item.id} className="d-flex justify-content-between gap-3 py-1 text-muted">
+                          <span>
+                            {formatDay(item.date, item.start_time)} · {item.start_time} · {item.title}
+                          </span>
+                          <span>{formatPrice(item.price)}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
                 </div>
               )}
             </div>
-          )}
-        </div>
+          </div>
 
-        {/* Torneos */}
-        <div className="col-lg-5">
-          <h2 className="h4 fw-bold mb-3">Mis torneos</h2>
-          <div className="card shadow-sm">
-            {profile.tournaments.length === 0 ? (
-              <div className="card-body text-muted">
-                No estás inscrito en ningún torneo. <Link to="/tournaments">Ver torneos</Link>.
-              </div>
-            ) : (
-              <ul className="list-group list-group-flush">
-                {[...upcomingTournaments, ...pastTournaments].map((item) => {
-                  const status = TOURNAMENT_STATUS[item.tournament_status] || {
-                    label: capitalize(item.tournament_status || ""),
-                    className: "pw-status-closed",
-                  };
-                  const isPast = pastTournaments.includes(item);
+          {/* Torneos */}
+          <div className="col-lg-4">
+            <div className="pw-block-head">
+              <h2>Torneos</h2>
+              <Link to="/tournaments">Ver todos</Link>
+            </div>
 
-                  return (
-                    <li
-                      key={item.registration_id}
-                      className={`list-group-item py-3 ${isPast ? "text-muted" : ""}`}
-                    >
-                      <div className="d-flex justify-content-between align-items-start gap-3">
-                        <div>
-                          {item.date && <span className="pw-date">{formatDay(item.date)}</span>}
+            <div className="card shadow-sm">
+              {profile.tournaments.length === 0 ? (
+                <div className="card-body text-muted">No estás inscrito en ningún torneo.</div>
+              ) : (
+                <ul className="list-group list-group-flush">
+                  {[...upcomingTournaments, ...pastTournaments].map((item) => {
+                    const status = TOURNAMENT_STATUS[item.tournament_status] || {
+                      label: capitalize(item.tournament_status || ""),
+                      className: "pw-status-closed",
+                    };
+                    const isPast = pastTournaments.includes(item);
+
+                    return (
+                      <li
+                        key={item.registration_id}
+                        className={`list-group-item py-3 ${isPast ? "text-muted" : ""}`}
+                      >
+                        <div className="d-flex justify-content-between align-items-start gap-2 mb-1">
                           <div className="fw-semibold">{item.name}</div>
-                          <div className="text-muted small">
-                            {[
-                              item.category,
-                              item.level,
-                              item.partner_name && `Pareja: ${item.partner_name}`,
-                            ]
-                              .filter(Boolean)
-                              .join(" · ")}
-                          </div>
+                          <span className={`pw-status ${isPast ? "pw-status-closed" : status.className}`}>
+                            {isPast ? "Jugado" : status.label}
+                          </span>
                         </div>
-                        <span className={`pw-status ${isPast ? "pw-status-closed" : status.className}`}>
-                          {isPast ? "Jugado" : status.label}
-                        </span>
-                      </div>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
+                        <div className="text-muted small">
+                          {[
+                            item.date && formatDay(item.date),
+                            item.level,
+                            item.partner_name && `Con ${item.partner_name}`,
+                          ]
+                            .filter(Boolean)
+                            .join(" · ")}
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </div>
           </div>
         </div>
       </div>
-    </div>
+    </>
   );
 };
