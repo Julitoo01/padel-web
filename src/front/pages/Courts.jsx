@@ -65,6 +65,9 @@ export const Courts = () => {
   const [gridLoading, setGridLoading] = useState(false);
   const [message, setMessage] = useState("");
   const [paying, setPaying] = useState(false);
+  // null = comprobando; false = el club aún no ha configurado los pagos online
+  const [paymentsEnabled, setPaymentsEnabled] = useState(null);
+  const clubPhone = import.meta.env.VITE_CLUB_PHONE || "";
   const [error, setError] = useState("");
 
   const getLoggedUser = () => {
@@ -111,6 +114,13 @@ export const Courts = () => {
       setGridLoading(false);
     }
   };
+
+  useEffect(() => {
+    fetch(`${backendUrl}/api/payments/config`)
+      .then((response) => (response.ok ? response.json() : { enabled: true }))
+      .then((data) => setPaymentsEnabled(data.enabled !== false))
+      .catch(() => setPaymentsEnabled(true));
+  }, []);
 
   useEffect(() => {
     loadWeek();
@@ -415,11 +425,27 @@ export const Courts = () => {
               {dayLabel(selection.date, { weekday: "long", day: "numeric", month: "long" })} ·{" "}
               <span className="pw-nowrap">{selection.start_time}–{selection.end_time}</span>
             </span>
-            <small>La pista solo queda reservada cuando se completa el pago.</small>
+            <small>
+              {paymentsEnabled === false
+                ? "La reserva online todavía no está activa. Para reservar, llama al club."
+                : "La pista solo queda reservada cuando se completa el pago."}
+            </small>
           </div>
-          <button className="btn btn-success" type="submit" disabled={paying}>
-            {paying ? "Abriendo el pago…" : `Pagar y reservar · ${formatPrice(selection.price)}`}
-          </button>
+          {paymentsEnabled === false ? (
+            clubPhone ? (
+              <a className="btn btn-success" href={`tel:${clubPhone.replace(/\s+/g, "")}`}>
+                Llamar al club · {clubPhone}
+              </a>
+            ) : (
+              <button className="btn btn-success" type="button" disabled>
+                Reserva en recepción
+              </button>
+            )
+          ) : (
+            <button className="btn btn-success" type="submit" disabled={paying || paymentsEnabled === null}>
+              {paying ? "Abriendo el pago…" : `Pagar y reservar · ${formatPrice(selection.price)}`}
+            </button>
+          )}
         </form>
       )}
     </div>

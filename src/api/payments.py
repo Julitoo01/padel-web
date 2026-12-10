@@ -134,6 +134,12 @@ def confirmed_response(reservation):
     }), 200
 
 
+@payments_api.route("/payments/config", methods=["GET"])
+def payments_config():
+    """Dice al front si se puede reservar online (hay Stripe o modo demo)."""
+    return jsonify({"enabled": payments_available(), "demo": demo_enabled()}), 200
+
+
 @payments_api.route("/payments/confirm", methods=["POST"])
 def confirm_payment():
     data = request.get_json(silent=True) or {}

@@ -687,7 +687,7 @@ def create_court_reservation():
     release_expired_holds()
 
     if not payments_available():
-        return jsonify({"error": "Los pagos no están configurados. No se pueden hacer reservas ahora mismo."}), 503
+        return jsonify({"error": "La reserva online todavía no está activa. Para reservar, llama al club."}), 503
 
     data = request.get_json()
 
