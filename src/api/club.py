@@ -422,3 +422,113 @@ def club_ai_tournament():
         return (f"Escribe el anuncio de este torneo. {CHANNEL_HINTS[channel]}", facts)
 
     return text_response(prompt, lambda: tournament_template(tournament, channel))
+
+
+# ---------- Cuadro y horarios de torneo ----------
+
+@club_api.route("/club/tournaments/<int:tournament_id>/plan", methods=["POST"])
+@jwt_required()
+def plan_tournament(tournament_id):
+    """Propone (o guarda, con save=true) el cuadro por niveles y el horario de cada partido."""
+    denied = require_admin()
+    if denied:
+        return denied
+
+    # Importes aquí para no crear dependencias circulares al arrancar
+    from sqlalchemy.orm.attributes import flag_modified
+    from api.models import db, Ranking
+    from api.routes import build_tournament_teams
+    from api.tournament_planner import level_value, schedule_bracket, seeded_bracket
+
+    tournament = Tournament.query.get(tournament_id)
+    if tournament is None:
+        return jsonify({"error": "Torneo no encontrado"}), 404
+
+    data = request.get_json(silent=True) or {}
+    try:
+        start_clock = datetime.strptime(data.get("start_time") or "16:00", "%H:%M").time()
+    except ValueError:
+        return jsonify({"error": "Hora de inicio no válida"}), 400
+    match_minutes = int(data.get("match_minutes") or 60)
+    rest_minutes = int(data.get("rest_minutes") or 0)
+    if match_minutes not in (60, 90) or rest_minutes not in (0, 30, 60):
+        return jsonify({"error": "Duración o descanso no válidos"}), 400
+
+    active_courts = Court.query.filter_by(is_active=True).order_by(Court.id).all()
+    wanted = set(data.get("court_ids") or [c.id for c in active_courts])
+    courts = [{"id": c.id, "name": c.name} for c in active_courts if c.id in wanted]
+    if not courts:
+        return jsonify({"error": "Elige al menos una pista"}), 400
+
+    teams = build_tournament_teams(tournament.id)
+    if len(teams) < 2:
+        return jsonify({"error": "Hacen falta al menos 2 parejas completas para hacer el cuadro"}), 400
+
+    players = {pid for t in teams for pid in (t["player_1_id"], t["player_2_id"])}
+    levels = {u.id: level_value(u.level) for u in User.query.filter(User.id.in_(players)).all()}
+    points = {r.user_id: r.points for r in Ranking.query.filter(Ranking.user_id.in_(players)).all()}
+
+    bracket = seeded_bracket(teams, levels, points)
+
+    # Jornada del torneo: de la hora de inicio al cierre (02:30 del día siguiente)
+    start_day = tournament.date + timedelta(days=1) if start_clock.hour < 4 else tournament.date
+    start = datetime.combine(start_day, start_clock)
+    close = datetime.combine(tournament.date + timedelta(days=1), time(2, 30))
+
+    own_ids = set((tournament.bracket or {}).get("reservation_ids") or [])
+    busy = {}
+    for reservation in reservations_between(tournament.date, tournament.date):
+        if reservation.id in own_ids:
+            continue
+        if reservation.status == "pending_payment" and not is_active_hold(reservation, club_now()):
+            continue
+        busy.setdefault(reservation.court_id, []).append(reservation_bounds(reservation))
+
+    scheduled, warnings = schedule_bracket(bracket, courts, busy, start, close, match_minutes, rest_minutes)
+    bracket["settings"] = {
+        "start_time": start_clock.strftime("%H:%M"),
+        "match_minutes": match_minutes,
+        "rest_minutes": rest_minutes,
+        "court_ids": [c["id"] for c in courts],
+    }
+
+    if not data.get("save"):
+        return jsonify({"bracket": bracket, "schedule": scheduled, "warnings": warnings, "saved": False}), 200
+
+    # Guardar: solo si todavía no hay resultados
+    current = tournament.bracket or {}
+    has_results = any(
+        m.get("winner") and m.get("team_1", {}) and m.get("team_2", {})
+        and "bye" not in (m["team_1"].get("status"), m["team_2"].get("status"))
+        for r in current.get("rounds", []) for m in r.get("matches", [])
+    )
+    if has_results:
+        return jsonify({"error": "El torneo ya tiene resultados; no se puede rehacer el cuadro"}), 409
+    if warnings:
+        return jsonify({"error": "Hay partidos que no caben. Empieza antes, usa más pistas o partidos más cortos."}), 400
+
+    admin_id = int(get_jwt_identity())
+    for reservation_id in own_ids:
+        old = CourtReservation.query.get(reservation_id)
+        if old is not None and old.status == "tournament":
+            db.session.delete(old)
+
+    new_ids = []
+    for item in scheduled:
+        begin, finish = datetime.fromisoformat(item["start"]), datetime.fromisoformat(item["end"])
+        reservation = CourtReservation(
+            user_id=admin_id, court_id=item["court_id"], date=begin.date(),
+            start_time=begin.time(), end_time=finish.time(), price=0, status="tournament",
+        )
+        db.session.add(reservation)
+        db.session.flush()
+        new_ids.append(reservation.id)
+
+    bracket["reservation_ids"] = new_ids
+    tournament.bracket = bracket
+    tournament.bracket_generated_at = datetime.now()
+    tournament.status = "closed"
+    flag_modified(tournament, "bracket")
+    db.session.commit()
+
+    return jsonify({"bracket": bracket, "schedule": scheduled, "warnings": [], "saved": True}), 200

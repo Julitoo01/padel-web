@@ -905,6 +905,11 @@ export const Tournaments = () => {
                         >
                           <div className="small text-muted mb-2">
                             Partido {matchIndex + 1}
+                            {match.schedule && (
+                              <strong className="ms-1 text-body">
+                                · {match.schedule.court_name}, {match.schedule.start_time}
+                              </strong>
+                            )}
                           </div>
 
                           <div

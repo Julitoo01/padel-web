@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
+import { TournamentPlanner } from "../components/TournamentPlanner";
 import "../assistant/club-panel.css";
 
 const pad = (n) => `${n}`.padStart(2, "0");
@@ -158,6 +159,7 @@ export const ClubPanel = () => {
   const [promo, setPromo] = useState({ index: null, channel: "whatsapp", result: null });
   const [tournaments, setTournaments] = useState([]);
   const [announce, setAnnounce] = useState({ id: "", channel: "whatsapp", result: null });
+  const [courts, setCourts] = useState([]);
 
   const authHeaders = useMemo(() => {
     const token = localStorage.getItem("token");
@@ -195,6 +197,14 @@ export const ClubPanel = () => {
         if (upcoming[0]) setAnnounce((a) => ({ ...a, id: String(upcoming[0].id) }));
       })
       .catch(() => setTournaments([]));
+  }, [isAdmin, backendUrl]);
+
+  useEffect(() => {
+    if (!isAdmin) return;
+    fetch(`${backendUrl}/api/courts`)
+      .then((r) => (r.ok ? r.json() : []))
+      .then((list) => setCourts(list.filter((c) => c.is_active !== false).map((c) => ({ id: c.id, name: c.name }))))
+      .catch(() => setCourts([]));
   }, [isAdmin, backendUrl]);
 
   if (!isAdmin) {
@@ -351,6 +361,12 @@ export const ClubPanel = () => {
               </div>
             )}
             <GeneratedText result={announce.result} onChange={(text) => setAnnounce({ ...announce, result: { ...announce.result, text } })} />
+          </div></section>
+
+          <section className="card mt-4"><div className="card-body">
+            <h2 className="h5 mb-1">Cuadro y horarios de torneo</h2>
+            <p className="text-muted small">Cruces por nivel y pista y hora para cada partido, según las pistas libres ese día.</p>
+            {courts.length > 0 && <TournamentPlanner key={tournaments.map((t) => t.id).join("-")} tournaments={tournaments} courts={courts} post={post} />}
           </div></section>
         </>
       )}

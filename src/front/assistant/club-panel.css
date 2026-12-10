@@ -66,3 +66,32 @@
   /* En el móvil el gráfico mantiene un tamaño legible y se desliza */
   .pw-chart-scroll svg { min-width: 560px; }
 }
+
+/* Cuadro y horarios de torneo */
+.pw-planner-form { max-width: 720px; }
+.pw-planner-row { display: flex; flex-wrap: wrap; gap: 1rem 1.5rem; margin: 1rem 0; }
+.pw-planner-row select { width: auto; }
+.pw-planner-courts { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.pw-planner-courts label {
+  display: inline-flex; align-items: center; gap: 0.4rem;
+  min-height: 40px; padding: 0 0.9rem;
+  border: 1px solid var(--pw-border); border-radius: 999px;
+  font-size: 0.9rem; cursor: pointer; background: var(--pw-surface);
+}
+.pw-planner-courts label.is-on { border-color: var(--pw-dark); font-weight: 600; }
+.pw-planner-courts input { accent-color: var(--pw-dark); }
+.pw-planner-result { margin-top: 1.5rem; padding-top: 1.5rem; border-top: 1px solid var(--pw-border); }
+.pw-seeds { padding-left: 1.4rem; margin: 0; }
+.pw-seeds li { padding: 0.3rem 0; }
+.pw-seeds li span { display: block; font-weight: 500; }
+.pw-schedule { display: grid; gap: 1rem; }
+.pw-schedule-title { font-weight: 600; font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--pw-muted); margin-bottom: 0.4rem; }
+.pw-schedule-match {
+  display: grid; grid-template-columns: 90px 1fr; gap: 0.75rem; align-items: center;
+  padding: 0.6rem 0.75rem; border: 1px solid var(--pw-border); border-radius: 10px; margin-bottom: 0.4rem; background: var(--pw-surface);
+}
+.pw-schedule-when { display: flex; flex-direction: column; line-height: 1.2; }
+.pw-schedule-when strong { font-variant-numeric: tabular-nums; font-size: 1.05rem; }
+.pw-schedule-when span { font-size: 0.8rem; color: var(--pw-muted); }
+.pw-schedule-teams { display: flex; flex-wrap: wrap; gap: 0.35rem; font-size: 0.92rem; }
+.pw-planner-saved { font-weight: 600; }
