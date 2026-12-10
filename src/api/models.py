@@ -102,7 +102,10 @@ class CourtReservation(db.Model):
     end_time = db.Column(db.Time, nullable=False)
 
     price = db.Column(db.Float, default=0)
-    status = db.Column(db.String(50), default="confirmed")
+    # pending_payment: la pista queda guardada hasta hold_expires_at; confirmed: pagada
+    status = db.Column(db.String(50), default="pending_payment")
+    hold_expires_at = db.Column(db.DateTime, nullable=True)
+    payment_session_id = db.Column(db.String(255), nullable=True, index=True)
 
     def __repr__(self):
         return f"<CourtReservation {self.id}>"
@@ -119,6 +122,7 @@ class CourtReservation(db.Model):
             "end_time": self.end_time.strftime("%H:%M") if self.end_time else None,
             "price": self.price,
             "status": self.status,
+            "hold_expires_at": self.hold_expires_at.isoformat() if self.hold_expires_at else None,
         }
 
 

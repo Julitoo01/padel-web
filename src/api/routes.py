@@ -1,8 +1,9 @@
 import random
 from flask import Blueprint, request, jsonify
-from datetime import datetime, timedelta
+from datetime import datetime, time, timedelta
 from werkzeug.security import generate_password_hash, check_password_hash
 from flask_jwt_extended import create_access_token
+import stripe
 from sqlalchemy.orm.attributes import flag_modified
 
 from api.models import (
@@ -16,6 +17,7 @@ from api.models import (
     TournamentRegistration,
     Ranking,
 )
+from api.payments import release_expired_holds, start_checkout, payments_available
 
 api = Blueprint("api", __name__)
 
@@ -494,8 +496,29 @@ def get_court(court_id):
     return jsonify(court.serialize()), 200
 
 
+# Horario del club para las pistas (cierra de madrugada, al día siguiente)
+COURT_OPENING_TIME = time(16, 0)
+COURT_CLOSING_TIME = time(2, 30)
+COURT_UNIT_MINUTES = 30
+
+
+def get_court_time_units():
+    """Franjas de 30 minutos desde la apertura hasta el cierre: [("16:00", "16:30"), ...]."""
+    units = []
+    current = datetime.combine(datetime.today(), COURT_OPENING_TIME)
+    closing = datetime.combine(datetime.today() + timedelta(days=1), COURT_CLOSING_TIME)
+
+    while current < closing:
+        unit_end = current + timedelta(minutes=COURT_UNIT_MINUTES)
+        units.append((current.strftime("%H:%M"), unit_end.strftime("%H:%M")))
+        current = unit_end
+
+    return units
+
+
 @api.route("/courts/<int:court_id>/availability", methods=["GET"])
 def get_court_availability(court_id):
+    release_expired_holds()
     court = Court.query.get(court_id)
 
     if court is None:
@@ -510,15 +533,9 @@ def get_court_availability(court_id):
 
     week_start = selected_date - timedelta(days=selected_date.weekday())
 
-    court_slots = [
-        ("16:00", "17:30"),
-        ("17:30", "19:00"),
-        ("19:00", "20:30"),
-        ("20:30", "22:00"),
-        ("22:00", "23:30"),
-        ("23:30", "01:00"),
-        ("01:00", "02:30"),
-    ]
+    # Franjas de 30 minutos entre la apertura y el cierre del club.
+    # El frontend combina 2 o 3 franjas seguidas para reservas de 1h o 1h30.
+    court_slots = get_court_time_units()
 
     week_days = []
 
@@ -530,7 +547,7 @@ def get_court_availability(court_id):
             slot_start = parse_time(slot_start_string)
             slot_end = parse_time(slot_end_string)
 
-            if slot_start_string in ["00:00", "00:30", "01:00", "01:30", "02:00"]:
+            if slot_start < COURT_OPENING_TIME:
                 slot_date = current_date + timedelta(days=1)
             else:
                 slot_date = current_date
@@ -666,6 +683,12 @@ def get_court_reservations():
 
 @api.route("/court-reservations", methods=["POST"])
 def create_court_reservation():
+    # La reserva queda pendiente hasta que se paga (ver api/payments.py)
+    release_expired_holds()
+
+    if not payments_available():
+        return jsonify({"error": "La reserva online todavía no está activa. Para reservar, llama al club."}), 503
+
     data = request.get_json()
 
     if not data:
@@ -709,29 +732,32 @@ def create_court_reservation():
         (reservation_end_datetime - reservation_start_datetime).total_seconds() / 60
     )
 
-    if duration_minutes != 90:
+    if duration_minutes not in (60, 90):
         return jsonify({
-            "error": "Las reservas de pista deben ser de 1 hora y media"
+            "error": "Las reservas de pista deben ser de 1 hora o de 1 hora y media"
         }), 400
 
-    allowed_slots = [
-        ("16:00", "17:30"),
-        ("17:30", "19:00"),
-        ("19:00", "20:30"),
-        ("20:30", "22:00"),
-        ("22:00", "23:30"),
-        ("23:30", "01:00"),
-        ("01:00", "02:30"),
-    ]
+    # Se puede empezar en cualquier franja de 30 minutos, siempre que la
+    # reserva termine antes del cierre del club.
+    if start_time.minute not in (0, 30):
+        return jsonify({
+            "error": "Las reservas empiezan en punto o y media"
+        }), 400
 
-    selected_slot = (
-        start_time.strftime("%H:%M"),
-        end_time.strftime("%H:%M"),
+    opening_datetime = datetime.combine(reservation_date, COURT_OPENING_TIME)
+    if start_time < COURT_OPENING_TIME:
+        # Reservas de madrugada: pertenecen a la jornada del día anterior
+        opening_datetime = opening_datetime - timedelta(days=1)
+    closing_datetime = datetime.combine(
+        opening_datetime.date() + timedelta(days=1), COURT_CLOSING_TIME
     )
 
-    if selected_slot not in allowed_slots:
+    if (
+        reservation_start_datetime < opening_datetime
+        or reservation_end_datetime > closing_datetime
+    ):
         return jsonify({
-            "error": "Horario no permitido. Las pistas se reservan en bloques de 1h30 entre 16:00 y 02:30"
+            "error": "Horario no permitido. Las pistas se reservan entre las 16:00 y las 02:30"
         }), 400
 
     candidate_start_date = reservation_start_datetime.date() - timedelta(days=1)
@@ -767,20 +793,23 @@ def create_court_reservation():
                 "error": "Esta pista ya está reservada en ese horario"
             }), 400
 
+    # El precio se calcula en el servidor, nunca se acepta el que manda el navegador
     reservation = CourtReservation(
         user_id=data.get("user_id"),
         court_id=data.get("court_id"),
         date=reservation_date,
         start_time=start_time,
         end_time=end_time,
-        price=data.get("price", 0),
-        status="confirmed",
+        price=round(float(court.price_per_hour or 0) * duration_minutes / 60, 2),
     )
 
-    db.session.add(reservation)
-    db.session.commit()
+    try:
+        checkout_url = start_checkout(reservation, user)
+    except stripe.error.StripeError as error:
+        print("Stripe error:", error)
+        return jsonify({"error": "No se pudo iniciar el pago. Inténtalo de nuevo."}), 502
 
-    return jsonify(reservation.serialize()), 201
+    return jsonify({**reservation.serialize(), "checkout_url": checkout_url}), 201
 
 
 @api.route("/court-reservations/<int:reservation_id>", methods=["DELETE"])

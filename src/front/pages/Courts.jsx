@@ -1,213 +1,228 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
+
+const pad = (n) => `${n}`.padStart(2, "0");
+
+const formatDate = (date) =>
+  `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 
 const getMonday = (date) => {
   const copiedDate = new Date(date);
   const day = copiedDate.getDay();
-  const diff = copiedDate.getDate() - day + (day === 0 ? -6 : 1);
-  copiedDate.setDate(diff);
+  copiedDate.setDate(copiedDate.getDate() - day + (day === 0 ? -6 : 1));
   copiedDate.setHours(0, 0, 0, 0);
   return copiedDate;
 };
 
-const formatDate = (date) => {
-  const year = date.getFullYear();
-  const month = `${date.getMonth() + 1}`.padStart(2, "0");
-  const day = `${date.getDate()}`.padStart(2, "0");
-  return `${year}-${month}-${day}`;
-};
-
-const formatHeaderDay = (dateString) => {
+const addDays = (dateString, days) => {
   const date = new Date(`${dateString}T12:00:00`);
-  return date.toLocaleDateString("es-ES", {
-    weekday: "short",
-    day: "2-digit",
-    month: "2-digit",
-  });
+  date.setDate(date.getDate() + days);
+  return formatDate(date);
 };
 
-const isPastSlot = (dayDate, startTime) => {
-  const slotDateTime = new Date(`${dayDate}T${startTime}:00`);
-  return slotDateTime < new Date();
+const isPastSlot = (date, startTime) => new Date(`${date}T${startTime}:00`) < new Date();
+
+const DURATIONS = [
+  { minutes: 90, label: "1h 30min" },
+  { minutes: 60, label: "1 hora" },
+];
+
+// Precio de la reserva a partir del precio por hora de la pista
+const calculateReservationPrice = (court, minutes = 90) =>
+  Number(court?.price_per_hour || 0) * (minutes / 60);
+
+const addMinutes = (time, minutes) => {
+  const [h, m] = time.split(":").map(Number);
+  const total = (h * 60 + m + minutes) % (24 * 60);
+  return `${pad(Math.floor(total / 60))}:${pad(total % 60)}`;
 };
 
-const calculateReservationPrice = (court) => {
-  const pricePerHour = Number(court?.price_per_hour || 0);
-  return pricePerHour * 1.5;
+const formatPrice = (value) =>
+  new Intl.NumberFormat("es-ES", {
+    style: "currency",
+    currency: "EUR",
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 2,
+  }).format(Number(value || 0));
+
+const shortCourtName = (name = "") => {
+  const number = name.match(/\d+/);
+  return number ? `P${number[0]}` : name.slice(0, 3);
 };
 
 export const Courts = () => {
   const navigate = useNavigate();
-
-  const [courts, setCourts] = useState([]);
-  const [selectedCourt, setSelectedCourt] = useState(null);
-  const [availability, setAvailability] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [availabilityLoading, setAvailabilityLoading] = useState(false);
-  const [message, setMessage] = useState("");
-  const [error, setError] = useState("");
-
-  const [weekStart, setWeekStart] = useState(formatDate(getMonday(new Date())));
-
-  const [formData, setFormData] = useState({
-    date: "",
-    start_time: "",
-    end_time: "",
-    price: "",
-  });
-
   const backendUrl = import.meta.env.VITE_BACKEND_URL || "";
+
+  const today = formatDate(new Date());
+  const [courts, setCourts] = useState([]);
+  const [weekStart, setWeekStart] = useState(formatDate(getMonday(new Date())));
+  const [selectedDate, setSelectedDate] = useState(today);
+  const [availability, setAvailability] = useState({});
+  const [selection, setSelection] = useState(null);
+  const [duration, setDuration] = useState(90);
+  const [loading, setLoading] = useState(true);
+  const [gridLoading, setGridLoading] = useState(false);
+  const [message, setMessage] = useState("");
+  const [paying, setPaying] = useState(false);
+  // null = comprobando; false = el club aún no ha configurado los pagos online
+  const [paymentsEnabled, setPaymentsEnabled] = useState(null);
+  const clubPhone = import.meta.env.VITE_CLUB_PHONE || "";
+  const [error, setError] = useState("");
 
   const getLoggedUser = () => {
     const storedUser = localStorage.getItem("user");
-    if (!storedUser) return null;
-    return JSON.parse(storedUser);
+    return storedUser ? JSON.parse(storedUser) : null;
   };
+  const loggedUser = getLoggedUser();
 
-  const getCourts = async () => {
-    try {
-      const response = await fetch(`${backendUrl}/api/courts`);
-
-      if (!response.ok) {
-        throw new Error("Error al cargar las pistas");
+  useEffect(() => {
+    const getCourts = async () => {
+      try {
+        const response = await fetch(`${backendUrl}/api/courts`);
+        if (!response.ok) throw new Error();
+        const data = await response.json();
+        setCourts(data.filter((court) => court.is_active !== false));
+      } catch (err) {
+        console.error(err);
+        setError("No se pudieron cargar las pistas");
+      } finally {
+        setLoading(false);
       }
+    };
+    getCourts();
+  }, [backendUrl]);
 
-      const data = await response.json();
-      setCourts(data);
-    } catch (err) {
-      console.error(err);
-      setError("No se pudieron cargar las pistas");
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const getAvailability = async (courtId, selectedWeekStart) => {
+  const loadWeek = async () => {
+    if (courts.length === 0) return;
     try {
-      setAvailabilityLoading(true);
-      setError("");
-
-      const response = await fetch(
-        `${backendUrl}/api/courts/${courtId}/availability?date=${selectedWeekStart}`
+      setGridLoading(true);
+      const results = await Promise.all(
+        courts.map(async (court) => {
+          const response = await fetch(
+            `${backendUrl}/api/courts/${court.id}/availability?date=${weekStart}`
+          );
+          if (!response.ok) throw new Error();
+          return [court.id, await response.json()];
+        })
       );
-
-      if (!response.ok) {
-        throw new Error("Error al cargar disponibilidad");
-      }
-
-      const data = await response.json();
-      setAvailability(data);
+      setAvailability(Object.fromEntries(results));
     } catch (err) {
       console.error(err);
-      setError("No se pudo cargar la disponibilidad de la pista");
+      setError("No se pudo cargar la disponibilidad");
     } finally {
-      setAvailabilityLoading(false);
+      setGridLoading(false);
     }
   };
 
   useEffect(() => {
-    getCourts();
+    fetch(`${backendUrl}/api/payments/config`)
+      .then((response) => (response.ok ? response.json() : { enabled: true }))
+      .then((data) => setPaymentsEnabled(data.enabled !== false))
+      .catch(() => setPaymentsEnabled(true));
   }, []);
 
   useEffect(() => {
-    if (selectedCourt) {
-      getAvailability(selectedCourt.id, weekStart);
+    loadWeek();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [courts, weekStart]);
+
+  const weekDays = useMemo(
+    () => Array.from({ length: 7 }, (_, i) => addDays(weekStart, i)),
+    [weekStart]
+  );
+
+  // Horas del día elegido (unión de todas las pistas) y estado de cada casilla
+  // Franjas de 30 min del día elegido (en el orden del servidor: la noche pasa de 23:30 a 00:00)
+  const { times, slotAt } = useMemo(() => {
+    const map = {};
+    const timeList = [];
+    courts.forEach((court) => {
+      const day = availability[court.id]?.days?.find((d) => d.date === selectedDate);
+      (day?.slots || []).forEach((slot) => {
+        map[`${court.id}-${slot.start_time}`] = slot;
+        if (!timeList.includes(slot.start_time)) timeList.push(slot.start_time);
+      });
+    });
+    return {
+      times: timeList,
+      slotAt: (courtId, index) => map[`${courtId}-${timeList[index]}`],
+    };
+  }, [availability, courts, selectedDate]);
+
+  const unitsNeeded = duration / 30;
+
+  const unitState = (court, index) => {
+    const slot = slotAt(court.id, index);
+    if (!slot) return "none";
+    if (isPastSlot(slot.date || selectedDate, slot.start_time)) return "past";
+    if (!slot.available) return "busy";
+    return "free";
+  };
+
+  // ¿Se puede empezar aquí una reserva de la duración elegida?
+  const canStartAt = (court, index) => {
+    for (let i = index; i < index + unitsNeeded; i += 1) {
+      if (i >= times.length || unitState(court, i) !== "free") return false;
     }
-  }, [selectedCourt, weekStart]);
+    return true;
+  };
 
-  const openReservationForm = (court) => {
-    const loggedUser = getLoggedUser();
+  const isSelected = (court, index) =>
+    selection &&
+    selection.court.id === court.id &&
+    selection.day === selectedDate &&
+    index >= selection.index &&
+    index < selection.index + selection.units;
 
-    if (!loggedUser) {
-      setError("Debes iniciar sesión para reservar una pista");
-      navigate("/login");
+  const cellState = (court, index) => {
+    if (isSelected(court, index)) return "selected";
+    return unitState(court, index);
+  };
+
+  const freeCount = (index) => courts.filter((court) => canStartAt(court, index)).length;
+
+  const pickSlot = (court, index) => {
+    setMessage("");
+    setError("");
+
+    if (!canStartAt(court, index)) {
+      setError(
+        `Desde las ${times[index]} no queda ${duration === 90 ? "1h 30min" : "1 hora"} libre en ${court.name}. Prueba otra hora${duration === 90 ? " o reserva 1 hora" : ""}.`
+      );
       return;
     }
 
-    setSelectedCourt(court);
-    setAvailability(null);
-    setMessage("");
-    setError("");
-
-    setFormData({
-      date: "",
-      start_time: "",
-      end_time: "",
-      price: calculateReservationPrice(court),
-    });
-  };
-
-  const closeReservationForm = () => {
-    setSelectedCourt(null);
-    setAvailability(null);
-    setMessage("");
-    setError("");
-
-    setFormData({
-      date: "",
-      start_time: "",
-      end_time: "",
-      price: "",
-    });
-  };
-
-  const goToPreviousWeek = () => {
-    const current = new Date(`${weekStart}T12:00:00`);
-    current.setDate(current.getDate() - 7);
-    setWeekStart(formatDate(current));
-  };
-
-  const goToNextWeek = () => {
-    const current = new Date(`${weekStart}T12:00:00`);
-    current.setDate(current.getDate() + 7);
-    setWeekStart(formatDate(current));
-  };
-
-  const handleSlotClick = (day, slot) => {
-    const slotDate = slot.date || day.date;
-    const pastSlot = isPastSlot(slotDate, slot.start_time);
-
-    if (!slot.available || pastSlot) return;
-
-    setFormData({
-      date: slotDate,
+    const slot = slotAt(court.id, index);
+    setSelection({
+      court,
+      day: selectedDate,
+      index,
+      units: unitsNeeded,
+      date: slot.date || selectedDate,
       start_time: slot.start_time,
-      end_time: slot.end_time,
-      price: calculateReservationPrice(selectedCourt),
+      end_time: addMinutes(slot.start_time, duration),
+      price: calculateReservationPrice(court, duration),
     });
+  };
 
-    setMessage(
-      `Horario seleccionado: ${slotDate} de ${slot.start_time} a ${slot.end_time}`
-    );
-    setError("");
+  const changeWeek = (offset) => {
+    const newStart = addDays(weekStart, offset * 7);
+    setWeekStart(newStart);
+    setSelectedDate(offset > 0 ? newStart : newStart < today ? today : newStart);
+    setSelection(null);
   };
 
   const handleReservationSubmit = async (event) => {
     event.preventDefault();
 
-    const loggedUser = getLoggedUser();
-
     if (!loggedUser) {
-      setError("Debes iniciar sesión para reservar una pista");
       navigate("/login");
       return;
     }
+    if (!selection) return;
 
-    if (!selectedCourt) {
-      setError("Selecciona una pista");
-      return;
-    }
-
-    if (!formData.date || !formData.start_time || !formData.end_time) {
-      setError("Selecciona primero un bloque libre del calendario");
-      return;
-    }
-
-    const selectedDateTime = new Date(
-      `${formData.date}T${formData.start_time}:00`
-    );
-
-    if (selectedDateTime < new Date()) {
+    if (isPastSlot(selection.date, selection.start_time)) {
       setError("No puedes reservar una pista en una fecha u hora pasada");
       return;
     }
@@ -215,324 +230,223 @@ export const Courts = () => {
     try {
       setError("");
       setMessage("");
+      setPaying(true);
 
       const response = await fetch(`${backendUrl}/api/court-reservations`, {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           user_id: loggedUser.id,
-          court_id: selectedCourt.id,
-          date: formData.date,
-          start_time: formData.start_time,
-          end_time: formData.end_time,
-          price: Number(formData.price),
+          court_id: selection.court.id,
+          date: selection.date,
+          start_time: selection.start_time,
+          end_time: selection.end_time,
+          price: Number(selection.price),
         }),
       });
 
       const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Error al crear la reserva");
 
-      if (!response.ok) {
-        throw new Error(data.error || "Error al crear la reserva");
-      }
-
-      setMessage("Reserva creada correctamente");
-
-      setFormData({
-        date: "",
-        start_time: "",
-        end_time: "",
-        price: calculateReservationPrice(selectedCourt),
-      });
-
-      getAvailability(selectedCourt.id, weekStart);
+      const checkoutUrl = data.checkout_url;
+      if (!checkoutUrl) throw new Error("No se pudo iniciar el pago");
+      if (checkoutUrl.startsWith("/")) navigate(checkoutUrl);
+      else window.location.assign(checkoutUrl);
     } catch (err) {
       console.error(err);
       setError(err.message || "No se pudo crear la reserva");
+      setPaying(false);
     }
   };
 
-  const loggedUser = getLoggedUser();
-  const currentWeekStart = formatDate(getMonday(new Date()));
-  const disablePreviousWeek = weekStart <= currentWeekStart;
+  const prices = [...new Set(courts.map((court) => calculateReservationPrice(court, 90)))];
+  const pricesFor = (minutes) => [...new Set(courts.map((court) => calculateReservationPrice(court, minutes)))];
+
+  const changeDuration = (minutes) => {
+    setDuration(minutes);
+    setSelection(null);
+    setError("");
+  };
+
+  const types = [...new Set(courts.map((court) => court.court_type).filter(Boolean))];
+  const disablePreviousWeek = weekStart <= formatDate(getMonday(new Date()));
+
+  const dayLabel = (date, options) =>
+    new Date(`${date}T12:00:00`).toLocaleDateString("es-ES", options);
 
   return (
     <div className="container my-5">
-      <h1 className="fw-bold mb-3">Reservar pista</h1>
-
-      <p className="text-muted">
-        Elige una pista y consulta su disponibilidad semanal en bloques de{" "}
-        <strong>1 hora y media</strong>.
-      </p>
-
-      {!loggedUser && (
-        <div className="alert alert-warning">
-          Debes iniciar sesión para poder reservar una pista.
+      <div className="pw-page-head">
+        <div>
+          <h1 className="fw-bold mb-2">Reservar pista</h1>
+          <p className="text-muted mb-0">
+            {courts.length > 0 && `${courts.length} pistas`}
+            {types.length === 1 && ` · ${types[0]}`}
+            {prices.length === 1 && ` · ${formatPrice(prices[0])} / 1h 30min`}
+          </p>
         </div>
-      )}
-
-      {loggedUser && (
-        <div className="alert alert-info">
-          Reserva como: <strong>{loggedUser.name || loggedUser.email}</strong>
-        </div>
-      )}
-
-      {loading && <p>Cargando pistas...</p>}
-
-      {message && <div className="alert alert-success">{message}</div>}
-
-      {error && <div className="alert alert-danger">{error}</div>}
-
-      {!loading && courts.length === 0 && !error && (
-        <div className="alert alert-warning">
-          Todavía no hay pistas creadas.
-        </div>
-      )}
-
-      <div className="row g-4">
-        {courts.map((court) => (
-          <div className="col-md-4" key={court.id}>
-            <div className="card h-100 shadow-sm">
-              <div className="card-body">
-                <h5 className="card-title fw-bold">{court.name}</h5>
-
-                <p className="mb-1">
-                  <strong>Tipo:</strong> {court.court_type || "No especificado"}
-                </p>
-
-                <p className="mb-1">
-                  <strong>Precio por hora:</strong> {court.price_per_hour} SAR
-                </p>
-
-                <p className="mb-3">
-                  <strong>Reserva 1h30:</strong>{" "}
-                  {calculateReservationPrice(court)} SAR
-                </p>
-
-                <button
-                  className="btn btn-success w-100"
-                  disabled={!court.is_active}
-                  onClick={() => openReservationForm(court)}
-                >
-                  Ver disponibilidad
-                </button>
-              </div>
-            </div>
-          </div>
-        ))}
       </div>
 
-      {selectedCourt && (
-        <div className="mt-5">
-          <div className="card shadow-sm">
-            <div className="card-body">
-              <div className="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
-                <div>
-                  <h3 className="fw-bold mb-1">
-                    Disponibilidad de {selectedCourt.name}
-                  </h3>
-                  <p className="text-muted mb-0">
-                    Selecciona un bloque libre de 1h30.
-                  </p>
-                </div>
+      {!loggedUser && (
+        <div className="alert alert-warning">Inicia sesión para reservar una pista.</div>
+      )}
+      {message && <div className="alert alert-success">{message}</div>}
+      {error && <div className="alert alert-danger">{error}</div>}
+      {loading && <p className="text-muted">Cargando pistas...</p>}
+      {!loading && courts.length === 0 && !error && (
+        <div className="alert alert-warning">Todavía no hay pistas creadas.</div>
+      )}
 
-                <button
-                  className="btn btn-outline-secondary btn-sm"
-                  onClick={closeReservationForm}
-                >
-                  Cerrar
-                </button>
-              </div>
-
-              <div className="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
-                <button
-                  className="btn btn-outline-success btn-sm"
-                  onClick={goToPreviousWeek}
-                  disabled={disablePreviousWeek}
-                >
-                  Semana anterior
-                </button>
-
-                <strong>Semana del {weekStart}</strong>
-
-                <button
-                  className="btn btn-outline-success btn-sm"
-                  onClick={goToNextWeek}
-                >
-                  Semana siguiente
-                </button>
-              </div>
-
-              {availabilityLoading && <p>Cargando disponibilidad...</p>}
-
-              {availability && (
-                <div className="table-responsive">
-                  <table
-                    className="table table-bordered align-middle text-center"
-                    style={{ minWidth: "1100px" }}
+      {courts.length > 0 && (
+        <div className="card">
+          <div className="card-body p-3 p-md-4">
+            <div className="pw-daybar">
+              <button
+                className="btn btn-outline-secondary btn-sm"
+                onClick={() => changeWeek(-1)}
+                disabled={disablePreviousWeek}
+                aria-label="Semana anterior"
+              >
+                <i className="fa-solid fa-chevron-left" aria-hidden="true"></i>
+              </button>
+              <div className="pw-days">
+                {weekDays.map((date) => (
+                  <button
+                    key={date}
+                    type="button"
+                    className={`pw-daychip ${date === selectedDate ? "is-active" : ""}`}
+                    onClick={() => setSelectedDate(date)}
+                    disabled={date < today}
+                    aria-pressed={date === selectedDate}
                   >
-                    <thead>
-                      <tr>
-                        {availability.days.map((day) => (
-                          <th
-                            key={day.date}
-                            style={{
-                              backgroundColor: "#d9e5df",
-                              fontSize: "1.05rem",
-                              fontWeight: "700",
-                              padding: "12px",
-                            }}
-                          >
-                            {formatHeaderDay(day.date)}
-                          </th>
-                        ))}
-                      </tr>
-                    </thead>
-
-                    <tbody>
-                      <tr>
-                        {availability.days.map((day) => (
-                          <td
-                            key={day.date}
-                            style={{
-                              verticalAlign: "top",
-                              width: "14.28%",
-                              backgroundColor: "#f7f7f7",
-                              padding: "8px",
-                            }}
-                          >
-                            <div className="d-grid gap-2">
-                              {day.slots.map((slot) => {
-                                const slotDate = slot.date || day.date;
-                                const pastSlot = isPastSlot(
-                                  slotDate,
-                                  slot.start_time
-                                );
-                                const isDisabled =
-                                  !slot.available || pastSlot;
-
-                                const borderColor = isDisabled
-                                  ? "#e58b8b"
-                                  : "#6ea37a";
-
-                                const textColor = isDisabled
-                                  ? "#de6f6f"
-                                  : "#3d7f4a";
-
-                                return (
-                                  <button
-                                    key={`${slotDate}-${slot.start_time}-${slot.end_time}`}
-                                    type="button"
-                                    onClick={() => handleSlotClick(day, slot)}
-                                    disabled={isDisabled}
-                                    className="btn"
-                                    style={{
-                                      border: `1px solid ${borderColor}`,
-                                      color: textColor,
-                                      backgroundColor: "#f8f8f8",
-                                      borderRadius: "4px",
-                                      padding: "10px 6px",
-                                      fontSize: "0.95rem",
-                                      lineHeight: "1.2",
-                                    }}
-                                  >
-                                    <div>
-                                      {slot.start_time} - {slot.end_time}
-                                    </div>
-                                    <div className="mt-1">
-                                      {pastSlot
-                                        ? "Pasado"
-                                        : slot.available
-                                        ? "Libre"
-                                        : "Ocupado"}
-                                    </div>
-                                  </button>
-                                );
-                              })}
-                            </div>
-                          </td>
-                        ))}
-                      </tr>
-                    </tbody>
-                  </table>
-                </div>
-              )}
-
-              <hr className="my-4" />
-
-              <h4 className="fw-bold mb-3">Confirmar reserva</h4>
-
-              <form onSubmit={handleReservationSubmit}>
-                <div className="row g-3">
-                  <div className="col-md-6">
-                    <label className="form-label">Usuario</label>
-                    <input
-                      type="text"
-                      className="form-control"
-                      value={loggedUser?.name || loggedUser?.email || ""}
-                      disabled
-                    />
-                  </div>
-
-                  <div className="col-md-6">
-                    <label className="form-label">Pista</label>
-                    <input
-                      type="text"
-                      className="form-control"
-                      value={selectedCourt.name}
-                      disabled
-                    />
-                  </div>
-
-                  <div className="col-md-4">
-                    <label className="form-label">Fecha</label>
-                    <input
-                      type="date"
-                      className="form-control"
-                      value={formData.date}
-                      disabled
-                    />
-                  </div>
-
-                  <div className="col-md-4">
-                    <label className="form-label">Hora inicio</label>
-                    <input
-                      type="time"
-                      className="form-control"
-                      value={formData.start_time}
-                      disabled
-                    />
-                  </div>
-
-                  <div className="col-md-4">
-                    <label className="form-label">Hora fin</label>
-                    <input
-                      type="time"
-                      className="form-control"
-                      value={formData.end_time}
-                      disabled
-                    />
-                  </div>
-
-                  <div className="col-md-4">
-                    <label className="form-label">Precio</label>
-                    <input
-                      type="number"
-                      className="form-control"
-                      value={formData.price}
-                      disabled
-                    />
-                  </div>
-                </div>
-
-                <button className="btn btn-success mt-4" type="submit">
-                  Confirmar reserva
-                </button>
-              </form>
+                    <span>{dayLabel(date, { weekday: "short" })}</span>
+                    <strong>{dayLabel(date, { day: "numeric" })}</strong>
+                  </button>
+                ))}
+              </div>
+              <button
+                className="btn btn-outline-secondary btn-sm"
+                onClick={() => changeWeek(1)}
+                aria-label="Semana siguiente"
+              >
+                <i className="fa-solid fa-chevron-right" aria-hidden="true"></i>
+              </button>
             </div>
+
+            <div className="pw-duration" role="group" aria-label="Duración">
+              {DURATIONS.map((option) => {
+                const optionPrices = pricesFor(option.minutes);
+                return (
+                  <button
+                    key={option.minutes}
+                    type="button"
+                    className={duration === option.minutes ? "is-active" : ""}
+                    aria-pressed={duration === option.minutes}
+                    onClick={() => changeDuration(option.minutes)}
+                  >
+                    {option.label}
+                    {optionPrices.length === 1 && <span> · {formatPrice(optionPrices[0])}</span>}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="pw-legend">
+              <span><i className="pw-dot pw-dot-free"></i>Libre</span>
+              <span><i className="pw-dot pw-dot-busy"></i>Ocupada</span>
+              <span><i className="pw-dot pw-dot-selected"></i>Tu selección</span>
+            </div>
+
+            {gridLoading && times.length === 0 ? (
+              <p className="text-muted">Cargando disponibilidad...</p>
+            ) : times.length === 0 ? (
+              <p className="text-muted">No hay horarios para este día.</p>
+            ) : (
+              <div className="pw-grid-wrap">
+                <table className="pw-grid">
+                  <caption className="visually-hidden">
+                    Disponibilidad del {dayLabel(selectedDate, { weekday: "long", day: "numeric", month: "long" })}
+                  </caption>
+                  <thead>
+                    <tr>
+                      <th scope="col" className="pw-grid-time">Hora</th>
+                      {courts.map((court) => (
+                        <th scope="col" key={court.id}>
+                          <span className="pw-full">{court.name}</span>
+                          <span className="pw-short">{shortCourtName(court.name)}</span>
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {times.map((time, index) => (
+                      <tr key={time} className={time.endsWith(":00") ? "pw-row-hour" : "pw-row-half"}>
+                        <th scope="row" className="pw-grid-time">
+                          {time}
+                          <small>{freeCount(index)} {freeCount(index) === 1 ? "libre" : "libres"}</small>
+                        </th>
+                        {courts.map((court) => {
+                          const state = cellState(court, index);
+                          const label = {
+                            free: "Libre",
+                            busy: "Ocupada",
+                            selected: "Seleccionada",
+                            past: "Pasada",
+                            none: "—",
+                          }[state];
+                          return (
+                            <td key={court.id}>
+                              <button
+                                type="button"
+                                className={`pw-cell pw-cell-${state}`}
+                                disabled={state !== "free"}
+                                onClick={() => pickSlot(court, index)}
+                                aria-pressed={state === "selected"}
+                                aria-label={`${court.name}, ${time}: ${label}`}
+                              ></button>
+                            </td>
+                          );
+                        })}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </div>
         </div>
+      )}
+
+      {selection && (
+        <form className="pw-booking-bar" onSubmit={handleReservationSubmit}>
+          <div className="pw-booking-info">
+            <span>
+              <strong>{selection.court.name}</strong> ·{" "}
+              {dayLabel(selection.date, { weekday: "long", day: "numeric", month: "long" })} ·{" "}
+              <span className="pw-nowrap">{selection.start_time}–{selection.end_time}</span>
+            </span>
+            <small>
+              {paymentsEnabled === false
+                ? "La reserva online todavía no está activa. Para reservar, llama al club."
+                : "La pista solo queda reservada cuando se completa el pago."}
+            </small>
+          </div>
+          {paymentsEnabled === false ? (
+            clubPhone ? (
+              <a className="btn btn-success" href={`tel:${clubPhone.replace(/\s+/g, "")}`}>
+                Llamar al club · {clubPhone}
+              </a>
+            ) : (
+              <button className="btn btn-success" type="button" disabled>
+                Reserva en recepción
+              </button>
+            )
+          ) : (
+            <button className="btn btn-success" type="submit" disabled={paying || paymentsEnabled === null}>
+              {paying ? "Abriendo el pago…" : `Pagar y reservar · ${formatPrice(selection.price)}`}
+            </button>
+          )}
+        </form>
       )}
     </div>
   );

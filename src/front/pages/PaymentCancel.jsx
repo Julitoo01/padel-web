@@ -1,15 +1,31 @@
-import { Link } from "react-router-dom";
+import { useEffect, useRef } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 
+// El jugador ha salido del pago sin pagar: se libera la pista que tenía guardada
 export const PaymentCancel = () => {
-  return (
-    <div className="container my-5">
-      <div className="card shadow-sm">
-        <div className="card-body text-center p-5">
-          <h1 className="fw-bold text-danger">Pago cancelado</h1>
-          <p>No se ha realizado ningún cargo ni se ha creado la reserva.</p>
+  const [searchParams] = useSearchParams();
+  const backendUrl = import.meta.env.VITE_BACKEND_URL || "";
+  const done = useRef(false);
 
-          <Link to="/" className="btn btn-success mt-3">
-            Volver al inicio
+  useEffect(() => {
+    const reservationId = searchParams.get("reservation_id");
+    if (done.current || !reservationId) return;
+    done.current = true;
+    fetch(`${backendUrl}/api/payments/cancel`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ reservation_id: Number(reservationId) }),
+    }).catch(() => {});
+  }, [backendUrl, searchParams]);
+
+  return (
+    <div className="container my-5" style={{ maxWidth: 560 }}>
+      <div className="card">
+        <div className="card-body p-4 p-md-5 text-center">
+          <h1 className="h3">Pago cancelado</h1>
+          <p className="text-muted">No se ha hecho ningún cargo y la pista no se ha reservado.</p>
+          <Link to="/courts" className="btn pw-btn-accent mt-2">
+            Volver a reservar
           </Link>
         </div>
       </div>

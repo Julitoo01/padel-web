@@ -78,7 +78,7 @@ export const Register = () => {
               <h1 className="fw-bold mb-3 text-center">Registro</h1>
 
               <p className="text-muted text-center">
-                Crea tu cuenta para reservar pistas, clases y torneos.
+                Crea tu cuenta para reservar pistas y apuntarte a torneos.
               </p>
 
               {error && <div className="alert alert-danger">{error}</div>}

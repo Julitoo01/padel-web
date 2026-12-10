@@ -11,6 +11,8 @@ from flask_jwt_extended import JWTManager
 from api.utils import APIException, generate_sitemap
 from api.models import db
 from api.routes import api
+from api.assistant import assistant_api
+from api.payments import payments_api
 from api.admin import setup_admin
 from api.commands import setup_commands
 
@@ -56,6 +58,8 @@ setup_commands(app)
 
 # API routes
 app.register_blueprint(api, url_prefix="/api")
+app.register_blueprint(assistant_api, url_prefix="/api")
+app.register_blueprint(payments_api, url_prefix="/api")
 
 
 # Handle/serialize errors like a JSON object
