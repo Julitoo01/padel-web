@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { PageHeader } from "../components/PageHeader";
 
 export const Ranking = () => {
   const [ranking, setRanking] = useState([]);
@@ -246,27 +247,35 @@ export const Ranking = () => {
   });
 
   return (
-    <div className="container my-5">
-      <div className="d-flex justify-content-between align-items-start flex-wrap gap-3 mb-4">
-        <div>
-          <h1 className="fw-bold mb-2">Ranking</h1>
-
-          <p className="text-muted mb-0">
-            Ordenado por porcentaje de victorias. Se entra en la clasificación
-            a partir de 5 partidos.
-          </p>
-        </div>
-
-        {loggedUser?.role === "admin" && (
-          <button
-            className="btn btn-outline-danger"
-            onClick={handleResetRanking}
-          >
-            Resetear ranking
-          </button>
-        )}
-      </div>
-
+    <div className="pw-page">
+      <PageHeader
+        eyebrow="Competición"
+        title="Ranking"
+        actions={
+          <>
+            {loggedUser && (
+              <button
+                className={showMatchForm ? "btn pw-btn-ghost" : "btn btn-success"}
+                onClick={() => {
+                  setShowMatchForm(!showMatchForm);
+                  setError("");
+                  setMessage("");
+                }}
+              >
+                {showMatchForm ? "Cerrar formulario" : "Subir resultado"}
+              </button>
+            )}
+            {loggedUser?.role === "admin" && (
+              <button className="btn pw-btn-ghost" onClick={handleResetRanking}>
+                Resetear ranking
+              </button>
+            )}
+          </>
+        }
+      >
+        Ordenado por porcentaje de victorias. Se entra en la clasificación a partir de 5 partidos.
+      </PageHeader>
+      <div className="container pw-page-body">
       {!loggedUser && (
         <div className="alert alert-warning">
           Inicia sesión para subir el resultado de un partido.
@@ -277,24 +286,9 @@ export const Ranking = () => {
 
       {error && <div className="alert alert-danger">{error}</div>}
 
-      {loggedUser && (
+      {loggedUser && showMatchForm && (
         <div className="mb-5">
-          <button
-            className={
-              showMatchForm
-                ? "btn btn-outline-secondary mb-3"
-                : "btn btn-success mb-3"
-            }
-            onClick={() => {
-              setShowMatchForm(!showMatchForm);
-              setError("");
-              setMessage("");
-            }}
-          >
-            {showMatchForm ? "Cerrar formulario" : "Subir resultado"}
-          </button>
-
-          {showMatchForm && (
+          {(
             <div className="card shadow-sm">
               <div className="card-body">
                 <h3 className="fw-bold mb-3">Subir resultado de ranking</h3>
@@ -570,6 +564,7 @@ export const Ranking = () => {
           </div>
         </div>
       )}
+      </div>
     </div>
   );
 };
