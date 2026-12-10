@@ -58,11 +58,6 @@ const ROLE_LABELS = {
   player: "Jugador",
 };
 
-const CLASS_TYPE_LABELS = {
-  private: "Clase particular",
-  group: "Clase en grupo",
-};
-
 const TOURNAMENT_STATUS = {
   open: { label: "Inscripción abierta", className: "pw-status-open" },
   closed: { label: "Cuadro cerrado", className: "pw-status-closed" },
@@ -186,20 +181,12 @@ export const Profile = () => {
   const { user, ranking } = profile;
   const now = new Date();
 
-  const reservations = [
-    ...profile.court_reservations.map((item) => ({
-      ...item,
-      kind: "court",
-      title: item.court || "Pista",
-      detail: "Reserva de pista",
-    })),
-    ...profile.class_reservations.map((item) => ({
-      ...item,
-      kind: "class",
-      title: CLASS_TYPE_LABELS[item.class_type] || (item.class_type ? `Clase ${item.class_type}` : "Clase"),
-      detail: item.coach ? `Con ${item.coach}` : "Clase",
-    })),
-  ];
+  // Las clases se reservan llamando al club, así que aquí solo salen las pistas
+  const reservations = profile.court_reservations.map((item) => ({
+    ...item,
+    title: item.court || "Pista",
+    detail: "Reserva de pista",
+  }));
 
   const upcoming = reservations
     .filter((item) => endsAt(item) >= now)
@@ -245,8 +232,8 @@ export const Profile = () => {
             <Link className="btn btn-success" to="/courts">
               Reservar pista
             </Link>
-            <Link className="btn btn-outline-success" to="/classes">
-              Reservar clase
+            <Link className="btn btn-outline-success" to="/tournaments">
+              Ver torneos
             </Link>
           </div>
         </div>
@@ -302,7 +289,7 @@ export const Profile = () => {
             ) : (
               <ul className="list-group list-group-flush">
                 {upcoming.map((item) => (
-                  <li key={`${item.kind}-${item.id}`} className="list-group-item py-3">
+                  <li key={item.id} className="list-group-item py-3">
                     <div className="d-flex justify-content-between align-items-start gap-3">
                       <div>
                         <span className="pw-date">{formatDay(item.date, item.start_time)}</span>
@@ -345,7 +332,7 @@ export const Profile = () => {
                   <ul className="list-group list-group-flush">
                     {past.slice(0, 20).map((item) => (
                       <li
-                        key={`${item.kind}-${item.id}`}
+                        key={item.id}
                         className="list-group-item d-flex justify-content-between gap-3 text-muted"
                       >
                         <span>
