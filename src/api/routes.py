@@ -2,7 +2,7 @@ import random
 from flask import Blueprint, request, jsonify
 from datetime import datetime, time, timedelta
 from werkzeug.security import generate_password_hash, check_password_hash
-from flask_jwt_extended import create_access_token
+from flask_jwt_extended import create_access_token, jwt_required, get_jwt_identity
 import stripe
 from sqlalchemy.orm.attributes import flag_modified
 
@@ -369,14 +369,118 @@ def login():
 # USERS
 # -------------------------
 
+@api.route("/me", methods=["GET"])
+@jwt_required()
+def get_my_profile():
+    """Perfil del usuario con sesión: datos, ranking, reservas y torneos."""
+    user = current_user_from_token()
+
+    if user is None:
+        return jsonify({"error": "User not found"}), 404
+
+    # Quita las reservas sin pagar que ya caducaron antes de enseñarlas
+    release_expired_holds()
+
+    ranking_data = None
+    ranking_entry = Ranking.query.filter_by(user_id=user.id).first()
+
+    if ranking_entry:
+        matches_played = ranking_entry.matches_played or 0
+        wins = ranking_entry.wins or 0
+        is_eligible = matches_played >= RANKING_MIN_MATCHES
+        eligible_players = sorted(
+            [
+                player for player in Ranking.query.all()
+                if (player.matches_played or 0) >= RANKING_MIN_MATCHES
+            ],
+            key=ranking_sort_key,
+            reverse=True,
+        )
+        position = None
+        if is_eligible:
+            position = next(
+                (index + 1 for index, player in enumerate(eligible_players)
+                 if player.id == ranking_entry.id),
+                None,
+            )
+
+        ranking_data = {
+            "matches_played": matches_played,
+            "wins": wins,
+            "losses": ranking_entry.losses or 0,
+            "win_ratio": round((wins / matches_played) * 100) if matches_played > 0 else 0,
+            "is_eligible": is_eligible,
+            "position": position,
+            "total_ranked": len(eligible_players),
+            "minimum_matches_required": RANKING_MIN_MATCHES,
+        }
+
+    court_reservations = sorted(
+        user.court_reservations,
+        key=lambda reservation: (reservation.date, reservation.start_time),
+    )
+    class_reservations = sorted(
+        user.class_reservations,
+        key=lambda reservation: (reservation.date, reservation.start_time),
+    )
+
+    tournaments = []
+    for registration in user.tournament_registrations:
+        tournament = registration.tournament
+        if tournament is None:
+            continue
+        tournaments.append({
+            "registration_id": registration.id,
+            "tournament_id": tournament.id,
+            "name": tournament.name,
+            "date": tournament.date.isoformat() if tournament.date else None,
+            "category": tournament.category,
+            "level": tournament.level,
+            "tournament_status": tournament.status,
+            "partner_name": registration.partner_name,
+            "status": registration.status,
+        })
+    tournaments.sort(key=lambda item: item["date"] or "")
+
+    return jsonify({
+        "user": user.serialize(),
+        "ranking": ranking_data,
+        "court_reservations": [reservation.serialize() for reservation in court_reservations],
+        "class_reservations": [reservation.serialize() for reservation in class_reservations],
+        "tournaments": tournaments,
+    }), 200
+
+
 @api.route("/users", methods=["GET"])
 def get_users():
     users = User.query.all()
     return jsonify([user.serialize() for user in users]), 200
 
 
+def current_user_from_token():
+    """Usuario del token JWT, o None si ya no existe."""
+    identity = get_jwt_identity()
+    try:
+        return User.query.get(int(identity))
+    except (TypeError, ValueError):
+        return None
+
+
+def can_manage_user(current_user, user_id):
+    """Solo el propio usuario o un admin pueden ver o cambiar una cuenta."""
+    return current_user is not None and (
+        current_user.id == user_id or current_user.role == "admin"
+    )
+
+
 @api.route("/users/<int:user_id>", methods=["GET"])
+@jwt_required()
 def get_user(user_id):
+    current_user = current_user_from_token()
+
+    if not can_manage_user(current_user, user_id):
+        return jsonify({"error": "No tienes permiso para ver este usuario"}), 403
+
     user = User.query.get(user_id)
 
     if user is None:
@@ -432,7 +536,13 @@ def create_user():
 
 
 @api.route("/users/<int:user_id>", methods=["PUT"])
+@jwt_required()
 def update_user(user_id):
+    current_user = current_user_from_token()
+
+    if not can_manage_user(current_user, user_id):
+        return jsonify({"error": "No tienes permiso para cambiar este usuario"}), 403
+
     user = User.query.get(user_id)
 
     if user is None:
@@ -449,9 +559,12 @@ def update_user(user_id):
         user.password = generate_password_hash(data.get("password"))
 
     user.name = data.get("name", user.name)
-    user.role = data.get("role", user.role)
     user.level = data.get("level", user.level)
-    user.is_active = data.get("is_active", user.is_active)
+
+    # Rol y estado de la cuenta solo los cambia un admin
+    if current_user.role == "admin":
+        user.role = data.get("role", user.role)
+        user.is_active = data.get("is_active", user.is_active)
 
     db.session.commit()
 
@@ -459,7 +572,13 @@ def update_user(user_id):
 
 
 @api.route("/users/<int:user_id>", methods=["DELETE"])
+@jwt_required()
 def delete_user(user_id):
+    current_user = current_user_from_token()
+
+    if not can_manage_user(current_user, user_id):
+        return jsonify({"error": "No tienes permiso para borrar este usuario"}), 403
+
     user = User.query.get(user_id)
 
     if user is None:
@@ -1517,23 +1636,27 @@ def join_tournament(tournament_id):
 # RANKING
 # -------------------------
 
+RANKING_MIN_MATCHES = 5
+
+
+def ranking_sort_key(player):
+    matches_played = player.matches_played or 0
+    wins = player.wins or 0
+
+    win_ratio = wins / matches_played if matches_played > 0 else 0
+    is_eligible = matches_played >= RANKING_MIN_MATCHES
+
+    return (
+        1 if is_eligible else 0,
+        win_ratio,
+        wins,
+        matches_played,
+    )
+
+
 @api.route("/ranking", methods=["GET"])
 def get_ranking():
     ranking_players = Ranking.query.all()
-
-    def ranking_sort_key(player):
-        matches_played = player.matches_played or 0
-        wins = player.wins or 0
-
-        win_ratio = wins / matches_played if matches_played > 0 else 0
-        is_eligible = matches_played >= 5
-
-        return (
-            1 if is_eligible else 0,
-            win_ratio,
-            wins,
-            matches_played,
-        )
 
     ranking_players = sorted(
         ranking_players,
@@ -1549,7 +1672,7 @@ def get_ranking():
         losses = player.losses or 0
 
         win_ratio = round((wins / matches_played) * 100) if matches_played > 0 else 0
-        is_eligible = matches_played >= 5
+        is_eligible = matches_played >= RANKING_MIN_MATCHES
 
         result.append({
             "id": player.id,
@@ -1560,7 +1683,7 @@ def get_ranking():
             "losses": losses,
             "win_ratio": win_ratio,
             "is_eligible": is_eligible,
-            "minimum_matches_required": 5,
+            "minimum_matches_required": RANKING_MIN_MATCHES,
         })
 
     return jsonify(result), 200

@@ -554,3 +554,13 @@ h1, h2, h3, h4, h5, .display-1, .display-2, .display-3, .display-4, .pw-heading 
   }
   .pw-photo-main figcaption strong { font-size: 1.15rem; }
 }
+
+/* ---------- Mi perfil ---------- */
+.pw-avatar-lg { flex: 0 0 72px; height: 72px; font-size: 1.5rem; }
+.pw-profile-stat {
+  font-family: var(--pw-font-heading);
+  font-weight: 700;
+  font-size: 1.9rem;
+  line-height: 1.1;
+  color: var(--pw-dark);
+}

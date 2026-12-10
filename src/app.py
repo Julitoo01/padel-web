@@ -3,6 +3,7 @@ This module takes care of starting the API Server, Loading the DB and Adding the
 """
 
 import os
+from datetime import timedelta
 from flask import Flask, jsonify, send_from_directory
 from flask_migrate import Migrate
 from flask_cors import CORS
@@ -33,6 +34,8 @@ CORS(app, resources={r"/api/*": {"origins": "*"}})
 
 # JWT: necesario para login/register con token
 app.config["JWT_SECRET_KEY"] = os.getenv("FLASK_APP_KEY", "dev-secret-key")
+# La sesión dura 7 días (por defecto serían 15 minutos y el perfil pediría entrar de nuevo enseguida)
+app.config["JWT_ACCESS_TOKEN_EXPIRES"] = timedelta(days=7)
 jwt = JWTManager(app)
 
 # Database configuration
