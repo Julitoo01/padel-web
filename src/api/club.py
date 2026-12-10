@@ -532,3 +532,51 @@ def plan_tournament(tournament_id):
     db.session.commit()
 
     return jsonify({"bracket": bracket, "schedule": scheduled, "warnings": [], "saved": True}), 200
+
+
+# ---------- Informe semanal ----------
+
+def parse_week_param():
+    raw = request.args.get("week")
+    if not raw:
+        # Por defecto, la última semana completa (lunes a domingo)
+        today = club_today()
+        return today - timedelta(days=today.weekday() + 7)
+    return date.fromisoformat(raw)
+
+
+@club_api.route("/club/weekly", methods=["GET"])
+@jwt_required()
+def club_weekly():
+    denied = require_admin()
+    if denied:
+        return denied
+    from api.weekly_report import week_report
+
+    try:
+        day = parse_week_param()
+    except ValueError:
+        return jsonify({"error": "Semana no válida"}), 400
+    courts_count = Court.query.filter_by(is_active=True).count() or 6
+    return jsonify(week_report(day, courts_count)), 200
+
+
+@club_api.route("/club/weekly.pdf", methods=["GET"])
+@jwt_required()
+def club_weekly_pdf():
+    denied = require_admin()
+    if denied:
+        return denied
+    from flask import Response
+    from api.weekly_report import week_report, week_report_pdf
+
+    try:
+        day = parse_week_param()
+    except ValueError:
+        return jsonify({"error": "Semana no válida"}), 400
+    courts_count = Court.query.filter_by(is_active=True).count() or 6
+    data = week_report(day, courts_count)
+    pdf = week_report_pdf(data, os.getenv("CLUB_NAME") or "Club de pádel")
+    filename = f"informe-semanal-{data['week_start']}.pdf"
+    return Response(pdf, mimetype="application/pdf",
+                    headers={"Content-Disposition": f'attachment; filename="{filename}"'})

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { TournamentPlanner } from "../components/TournamentPlanner";
+import { Delta, WeeklyReport } from "../components/WeeklyReport";
 import "../assistant/club-panel.css";
 
 const pad = (n) => `${n}`.padStart(2, "0");
@@ -160,6 +161,7 @@ export const ClubPanel = () => {
   const [tournaments, setTournaments] = useState([]);
   const [announce, setAnnounce] = useState({ id: "", channel: "whatsapp", result: null });
   const [courts, setCourts] = useState([]);
+  const [tab, setTab] = useState("hoy");
 
   const authHeaders = useMemo(() => {
     const token = localStorage.getItem("token");
@@ -222,7 +224,6 @@ export const ClubPanel = () => {
   const today = data?.today;
   const last = data?.same_day_last_week;
   const weak = data?.weak_hours;
-  const diff = today && last ? Math.round((today.occupancy - last.occupancy) * 100) : null;
 
   const run = async (key, fn) => {
     setBusy(key);
@@ -235,96 +236,146 @@ export const ClubPanel = () => {
     }
   };
 
+  const dayLabel = new Date(`${day}T12:00:00`).toLocaleDateString("es-ES", { weekday: "long", day: "numeric", month: "long" });
+  const TABS = [
+    { id: "hoy", label: "Día" },
+    { id: "semana", label: "Informe semanal" },
+    { id: "promos", label: "Horas flojas" },
+    { id: "torneos", label: "Torneos" },
+  ];
+
   return (
-    <div className="container my-5 pw-club">
-      <div className="pw-page-head">
-        <div>
-          <h1 className="fw-bold mb-2">Panel del club</h1>
-          <p className="text-muted mb-0">Ocupación, horas flojas y anuncios.</p>
-        </div>
-        <div className="pw-club-day">
-          <button type="button" className="btn btn-sm btn-outline-secondary" onClick={() => setDay(addDays(day, -1))} aria-label="Día anterior">‹</button>
-          <input type="date" className="form-control form-control-sm" value={day} onChange={(e) => e.target.value && setDay(e.target.value)} />
-          <button type="button" className="btn btn-sm btn-outline-secondary" onClick={() => setDay(addDays(day, 1))} aria-label="Día siguiente">›</button>
-          {day !== clubToday() && (
-            <button type="button" className="btn btn-sm btn-link" onClick={() => setDay(clubToday())}>Hoy</button>
-          )}
+    <div className="pw-club">
+      <div className="pw-club-head">
+        <div className="container">
+          <div className="pw-club-title">
+            <div>
+              <span className="pw-eyebrow">Gestión del club</span>
+              <h1>Panel del club</h1>
+            </div>
+            <span className="pw-club-meta">{courts.length || 6} pistas · A Coruña · {user?.name || "Administrador"}</span>
+          </div>
+          <nav className="pw-tabs" role="tablist" aria-label="Secciones del panel">
+            {TABS.map((t) => (
+              <button key={t.id} type="button" role="tab" aria-selected={tab === t.id} className={tab === t.id ? "is-active" : ""} onClick={() => setTab(t.id)}>
+                {t.label}
+              </button>
+            ))}
+          </nav>
         </div>
       </div>
 
-      {error && <div className="alert alert-warning">{error}</div>}
-      {!data && !error && <p className="text-muted">Cargando…</p>}
+      <div className="container py-4 py-lg-5">
+        {error && <div className="alert alert-warning">{error}</div>}
 
-      {today && (
-        <>
-          <div className="pw-kpis">
-            <div className="pw-kpi">
-              <span className="pw-kpi-label">Ocupación</span>
-              <span className="pw-kpi-value">{pct(today.occupancy)}</span>
-              <span className="pw-kpi-note">
-                {today.booked_hours} de {today.capacity_hours} h de pista
-                {diff !== null && last.bookings > 0 && ` · ${diff >= 0 ? "+" : "−"}${Math.abs(diff)} pts vs. ${last.label.split(" ")[0]} pasado`}
-              </span>
-            </div>
-            <div className="pw-kpi">
-              <span className="pw-kpi-label">Reservas pagadas</span>
-              <span className="pw-kpi-value">{today.bookings}</span>
-              <span className="pw-kpi-note">{last ? `${last.bookings} la semana pasada` : ""}</span>
-            </div>
-            <div className="pw-kpi">
-              <span className="pw-kpi-label">Ingresos</span>
-              <span className="pw-kpi-value">{euros(today.revenue)}</span>
-              <span className="pw-kpi-note">{last ? `${euros(last.revenue)} la semana pasada` : ""}</span>
-            </div>
-            <div className="pw-kpi">
-              <span className="pw-kpi-label">Pendientes de pago</span>
-              <span className="pw-kpi-value">{today.pending_payment}</span>
-              <span className="pw-kpi-note">Pistas guardadas mientras pagan</span>
-            </div>
-          </div>
+        {tab === "semana" && <WeeklyReport backendUrl={backendUrl} headers={authHeaders} />}
 
-          <div className="row g-4 mt-1">
-            <div className="col-lg-7">
-              <section className="card h-100"><div className="card-body">
-                <h2 className="h5 mb-1">Pistas ocupadas por media hora</h2>
-                <p className="text-muted small mb-3">{today.label.charAt(0).toUpperCase() + today.label.slice(1)} · reservas pagadas · {today.courts} pistas</p>
-                <OccupancyChart units={today.by_unit} courts={today.courts} />
-              </div></section>
-            </div>
-
-            <div className="col-lg-5">
-              <section className="card h-100"><div className="card-body">
-                <h2 className="h5 mb-1">Resumen del día</h2>
-                <p className="text-muted small">Un párrafo para el encargado con lo importante y qué hacer.</p>
-                {!summary && (
-                  <button type="button" className="btn pw-btn-accent" disabled={busy === "summary"} onClick={() => run("summary", async () => setSummary(await post("/api/club/ai/summary", data)))}>
-                    {busy === "summary" ? "Redactando…" : "Generar resumen"}
-                  </button>
+        {tab === "hoy" && (
+          <>
+            <div className="pw-toolbar">
+              <div className="pw-stepper">
+                <button type="button" className="btn btn-sm btn-outline-secondary" onClick={() => setDay(addDays(day, -1))} aria-label="Día anterior">‹</button>
+                <div className="pw-stepper-label">
+                  <strong>{dayLabel.charAt(0).toUpperCase() + dayLabel.slice(1)}</strong>
+                  <span>{day === clubToday() ? "Hoy" : "Jornada de 16:00 a 02:30"}</span>
+                </div>
+                <button type="button" className="btn btn-sm btn-outline-secondary" onClick={() => setDay(addDays(day, 1))} aria-label="Día siguiente">›</button>
+              </div>
+              <div className="pw-club-day">
+                <input type="date" className="form-control form-control-sm" value={day} onChange={(e) => e.target.value && setDay(e.target.value)} aria-label="Elegir día" />
+                {day !== clubToday() && (
+                  <button type="button" className="btn btn-sm btn-outline-secondary" onClick={() => setDay(clubToday())}>Hoy</button>
                 )}
-                <GeneratedText result={summary} onChange={(text) => setSummary({ ...summary, text })} />
-              </div></section>
+              </div>
             </div>
-          </div>
+            {!data && !error && <p className="text-muted">Cargando…</p>}
+            {today && (
+              <>
+                <div className="pw-kpis">
+                  <div className="pw-kpi">
+                    <span className="pw-kpi-label">Ocupación</span>
+                    <span className="pw-kpi-value">{pct(today.occupancy)}</span>
+                    {last && last.bookings > 0 ? (
+                      <Delta current={today.occupancy} previous={last.occupancy} points label={`${last.label.split(" ")[0]} pasado`} />
+                    ) : (
+                      <span className="pw-delta">{today.booked_hours} de {today.capacity_hours} h de pista</span>
+                    )}
+                  </div>
+                  <div className="pw-kpi">
+                    <span className="pw-kpi-label">Reservas pagadas</span>
+                    <span className="pw-kpi-value">{today.bookings}</span>
+                    {last && <Delta current={today.bookings} previous={last.bookings} label={`${last.label.split(" ")[0]} pasado`} />}
+                  </div>
+                  <div className="pw-kpi">
+                    <span className="pw-kpi-label">Ingresos</span>
+                    <span className="pw-kpi-value">{euros(today.revenue)}</span>
+                    {last && <Delta current={today.revenue} previous={last.revenue} label={`${last.label.split(" ")[0]} pasado`} />}
+                  </div>
+                  <div className="pw-kpi">
+                    <span className="pw-kpi-label">Pendientes de pago</span>
+                    <span className="pw-kpi-value">{today.pending_payment}</span>
+                    <span className="pw-delta">Pistas guardadas 35 min mientras pagan</span>
+                  </div>
+                </div>
 
-          <section className="card mt-4"><div className="card-body">
-            <h2 className="h5 mb-1">Horas flojas</h2>
-            <p className="text-muted small mb-3">
-              {weak.mode === "pattern"
-                ? "Franjas con 2 pistas ocupadas o menos de media en las últimas 4 semanas, con una promoción sugerida."
-                : "Todavía no hay historial: estas son las franjas con más pistas libres en los próximos 7 días."}
-            </p>
-            {weak.blocks.length === 0 && <p className="mb-0">No hay franjas flojas. Buen trabajo.</p>}
+                <div className="row g-4 mt-1">
+                  <div className="col-lg-7">
+                    <section className="pw-panel h-100">
+                      <header className="pw-panel-head">
+                        <h2>Pistas ocupadas por media hora</h2>
+                        <p>Reservas pagadas · {today.courts} pistas</p>
+                      </header>
+                      <OccupancyChart units={today.by_unit} courts={today.courts} />
+                    </section>
+                  </div>
+                  <div className="col-lg-5">
+                    <section className="pw-panel h-100">
+                      <header className="pw-panel-head">
+                        <h2>Resumen del día</h2>
+                        <p>Un párrafo para el encargado con lo importante y qué hacer.</p>
+                      </header>
+                      {!summary && (
+                        <button type="button" className="btn pw-btn-accent" disabled={busy === "summary"} onClick={() => run("summary", async () => setSummary(await post("/api/club/ai/summary", data)))}>
+                          {busy === "summary" ? "Redactando…" : "Generar resumen"}
+                        </button>
+                      )}
+                      <GeneratedText result={summary} onChange={(text) => setSummary({ ...summary, text })} />
+                    </section>
+                  </div>
+                </div>
+              </>
+            )}
+          </>
+        )}
+
+        {tab === "promos" && weak && (
+          <section className="pw-panel">
+            <header className="pw-panel-head">
+              <h2>Horas flojas</h2>
+              <p>
+                {weak.mode === "pattern"
+                  ? "Franjas con 2 pistas ocupadas o menos de media en las últimas 4 semanas, con una promoción sugerida."
+                  : "Todavía no hay historial: estas son las franjas con más pistas libres en los próximos 7 días."}
+              </p>
+            </header>
+            {weak.blocks.length === 0 && <p className="mb-0">No hay franjas flojas.</p>}
+            {weak.blocks.length > 0 && (
+              <div className="pw-weak-head" aria-hidden="true">
+                <span>Franja</span><span>Ocupación</span><span>Promoción sugerida</span><span />
+              </div>
+            )}
             <ul className="pw-weak">
               {weak.blocks.map((b, i) => (
                 <li key={`${b.when}-${b.from}`}>
                   <div className="pw-weak-row">
-                    <div>
-                      <strong>{b.when} de {b.from} a {b.to}</strong>
-                      <span className="text-muted"> · {pct(b.occupancy)} de ocupación</span>
-                      <div className="small">{b.promo.title}: {b.promo.offer}</div>
-                    </div>
-                    <button type="button" className="btn btn-sm btn-outline-secondary" onClick={() => setPromo({ index: i, channel: promo.channel, result: null })}>
-                      Redactar anuncio
+                    <strong>{b.when} de {b.from} a {b.to}</strong>
+                    <span className="pw-weak-occ">
+                      <span className="pw-meter" aria-hidden="true"><span style={{ width: `${Math.max(2, Math.round(b.occupancy * 100))}%` }} /></span>
+                      {pct(b.occupancy)}
+                    </span>
+                    <span><b>{b.promo.title}</b> · {b.promo.offer}</span>
+                    <button type="button" className="btn btn-sm btn-outline-secondary" onClick={() => setPromo({ index: promo.index === i ? null : i, channel: promo.channel, result: null })}>
+                      {promo.index === i ? "Cerrar" : "Redactar anuncio"}
                     </button>
                   </div>
                   {promo.index === i && (
@@ -339,37 +390,45 @@ export const ClubPanel = () => {
                 </li>
               ))}
             </ul>
-            <p className="text-muted small mb-0">Las promociones son propuestas para anunciar; no cambian los precios de la web.</p>
-          </div></section>
+            <p className="pw-panel-note">Las promociones son propuestas para anunciar; no cambian los precios de la web.</p>
+          </section>
+        )}
 
-          <section className="card mt-4"><div className="card-body">
-            <h2 className="h5 mb-1">Anunciar un torneo</h2>
-            <p className="text-muted small">Redacta el anuncio con los datos del torneo para publicarlo donde quieras.</p>
-            {tournaments.length === 0 ? (
-              <p className="mb-0">No hay torneos próximos. <Link to="/tournaments">Crear uno</Link>.</p>
-            ) : (
-              <div className="d-flex flex-wrap align-items-center gap-2">
-                <select className="form-select form-select-sm w-auto" value={announce.id} onChange={(e) => setAnnounce({ ...announce, id: e.target.value, result: null })} aria-label="Torneo">
-                  {tournaments.map((t) => (
-                    <option key={t.id} value={t.id}>{t.name} · {new Date(`${t.date}T12:00:00`).toLocaleDateString("es-ES", { day: "numeric", month: "short" })}</option>
-                  ))}
-                </select>
-                <ChannelPicker value={announce.channel} onChange={(channel) => setAnnounce({ ...announce, channel, result: null })} />
-                <button type="button" className="btn btn-sm pw-btn-accent" disabled={busy === "tournament"} onClick={() => run("tournament", async () => setAnnounce({ ...announce, result: await post("/api/club/ai/tournament", { tournament_id: Number(announce.id), channel: announce.channel }) }))}>
-                  {busy === "tournament" ? "Redactando…" : "Redactar anuncio"}
-                </button>
-              </div>
-            )}
-            <GeneratedText result={announce.result} onChange={(text) => setAnnounce({ ...announce, result: { ...announce.result, text } })} />
-          </div></section>
+        {tab === "torneos" && (
+          <>
+            <section className="pw-panel">
+              <header className="pw-panel-head">
+                <h2>Cuadro y horarios</h2>
+                <p>Cruces por nivel, con pista y hora para cada partido según las pistas libres ese día.</p>
+              </header>
+              {courts.length > 0 && <TournamentPlanner key={tournaments.map((t) => t.id).join("-")} tournaments={tournaments} courts={courts} post={post} />}
+            </section>
 
-          <section className="card mt-4"><div className="card-body">
-            <h2 className="h5 mb-1">Cuadro y horarios de torneo</h2>
-            <p className="text-muted small">Cruces por nivel y pista y hora para cada partido, según las pistas libres ese día.</p>
-            {courts.length > 0 && <TournamentPlanner key={tournaments.map((t) => t.id).join("-")} tournaments={tournaments} courts={courts} post={post} />}
-          </div></section>
-        </>
-      )}
+            <section className="pw-panel mt-4">
+              <header className="pw-panel-head">
+                <h2>Anunciar un torneo</h2>
+                <p>Redacta el anuncio con los datos del torneo para publicarlo donde quieras.</p>
+              </header>
+              {tournaments.length === 0 ? (
+                <p className="mb-0">No hay torneos próximos. <Link to="/tournaments">Crear uno</Link>.</p>
+              ) : (
+                <div className="d-flex flex-wrap align-items-center gap-2">
+                  <select className="form-select form-select-sm w-auto" value={announce.id} onChange={(e) => setAnnounce({ ...announce, id: e.target.value, result: null })} aria-label="Torneo">
+                    {tournaments.map((t) => (
+                      <option key={t.id} value={t.id}>{t.name} · {new Date(`${t.date}T12:00:00`).toLocaleDateString("es-ES", { day: "numeric", month: "short" })}</option>
+                    ))}
+                  </select>
+                  <ChannelPicker value={announce.channel} onChange={(channel) => setAnnounce({ ...announce, channel, result: null })} />
+                  <button type="button" className="btn btn-sm pw-btn-accent" disabled={busy === "tournament"} onClick={() => run("tournament", async () => setAnnounce({ ...announce, result: await post("/api/club/ai/tournament", { tournament_id: Number(announce.id), channel: announce.channel }) }))}>
+                    {busy === "tournament" ? "Redactando…" : "Redactar anuncio"}
+                  </button>
+                </div>
+              )}
+              <GeneratedText result={announce.result} onChange={(text) => setAnnounce({ ...announce, result: { ...announce.result, text } })} />
+            </section>
+          </>
+        )}
+      </div>
     </div>
   );
 };
