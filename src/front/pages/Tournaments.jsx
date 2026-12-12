@@ -6,6 +6,152 @@ import { api, getUser } from "../session";
 const tournamentDate = (date, options) =>
   new Date(`${date}T12:00:00`).toLocaleDateString("es-ES", options).replace(".", "");
 
+// Ganador según el marcador (igual que el servidor): 1, 2 o null si aún no está decidido
+const scoreWinner = (sets) => {
+  const won = [0, 0];
+  sets.forEach(([a, b]) => {
+    if (a === "" || b === "" || Number(a) === Number(b)) return;
+    won[Number(a) > Number(b) ? 0 : 1] += 1;
+  });
+  if (won[0] >= 2) return 1;
+  if (won[1] >= 2) return 2;
+  return null;
+};
+
+const emptySets = () => [["", ""], ["", ""], ["", ""]];
+
+const MatchCard = ({ match, number, canEdit, onSave }) => {
+  const [editing, setEditing] = useState(false);
+  const [sets, setSets] = useState(emptySets);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+
+  const t1 = match.team_1;
+  const t2 = match.team_2;
+  const hasBye = t1?.status === "bye" || t2?.status === "bye";
+  const playable = Boolean(t1 && t2 && !hasBye);
+  const score = match.score || [];
+
+  const open = () => {
+    const current = emptySets();
+    score.forEach(([a, b], i) => { current[i] = [String(a), String(b)]; });
+    setSets(current);
+    setError("");
+    setEditing(true);
+  };
+
+  const change = (setIndex, side, value) => {
+    const clean = value.replace(/\D/g, "").slice(0, 2);
+    setSets((prev) => prev.map((pair, i) => (i === setIndex ? pair.map((v, s) => (s === side ? clean : v)) : pair)));
+  };
+
+  const filled = sets.filter(([a, b]) => a !== "" || b !== "");
+  const preview = scoreWinner(filled);
+  const needsThird = scoreWinner(sets.slice(0, 2)) === null && sets[0][0] !== "" && sets[1][0] !== "";
+
+  const save = async (event) => {
+    event.preventDefault();
+    setSaving(true);
+    setError("");
+    try {
+      await onSave(match.match_id, filled.map(([a, b]) => [Number(a), Number(b)]));
+      setEditing(false);
+    } catch (err) {
+      setError(err.message || "No se pudo guardar el resultado");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const isWinner = (team) => Boolean(team && match.winner && match.winner.team_id === team.team_id);
+
+  const row = (team, side) => (
+    <div className={`pw-match-team${isWinner(team) ? " is-winner" : ""}${match.winner && !isWinner(team) && playable ? " is-loser" : ""}`}>
+      <div className="pw-match-names">
+        {!team ? (
+          <span className="text-muted">Por decidir</span>
+        ) : team.status === "bye" ? (
+          <span className="text-muted">Sin rival</span>
+        ) : (
+          <>
+            <span>{team.player_1}</span>
+            <span>{team.player_2}</span>
+          </>
+        )}
+      </div>
+      {score.length > 0 && (
+        <div className="pw-match-score" aria-label="Juegos por set">
+          {score.map((pair, i) => (
+            <span key={i} className={pair[side] > pair[1 - side] ? "is-set-won" : ""}>{pair[side]}</span>
+          ))}
+        </div>
+      )}
+      {isWinner(team) && !score.length && hasBye && <span className="pw-match-tag">Pasa directa</span>}
+    </div>
+  );
+
+  return (
+    <div className="pw-match">
+      <div className="pw-match-head">
+        <span>Partido {number}</span>
+        {match.schedule && <strong>{match.schedule.court_name} · {match.schedule.start_time}</strong>}
+      </div>
+
+      {row(t1, 0)}
+      {row(t2, 1)}
+
+      {editing ? (
+        <form className="pw-score-form" onSubmit={save}>
+          <div className="pw-score-grid" role="group" aria-label="Juegos de cada set">
+            <span></span>
+            {[1, 2, 3].map((n) => (
+              <span key={n} className="pw-score-label">{n === 3 ? "Set 3" : `Set ${n}`}</span>
+            ))}
+            {[0, 1].map((side) => (
+              <div key={side} className="pw-score-row">
+                <span className="pw-score-team">{(side === 0 ? t1 : t2).player_1.split(" ")[0]} / {(side === 0 ? t1 : t2).player_2.split(" ")[0]}</span>
+                {sets.map((pair, i) => (
+                  <input
+                    key={i}
+                    className="form-control form-control-sm"
+                    inputMode="numeric"
+                    aria-label={`Set ${i + 1}, ${side === 0 ? "pareja de arriba" : "pareja de abajo"}`}
+                    placeholder={i === 2 && !needsThird ? "–" : ""}
+                    value={pair[side]}
+                    onChange={(e) => change(i, side, e.target.value)}
+                  />
+                ))}
+              </div>
+            ))}
+          </div>
+          <p className="small mb-2 mt-2">
+            {preview
+              ? <>Gana <strong>{(preview === 1 ? t1 : t2).label}</strong></>
+              : needsThird
+              ? "Un set cada pareja: escribe el tercero (puede ser súper tie-break, 10-8)."
+              : "Escribe los juegos de cada set, por ejemplo 6-4 y 7-5."}
+          </p>
+          {error && <div className="alert alert-danger py-1 px-2 small mb-2">{error}</div>}
+          <div className="d-flex gap-2">
+            <button type="submit" className="btn btn-dark btn-sm flex-grow-1" disabled={saving || !preview}>
+              {saving ? "Guardando…" : "Guardar resultado"}
+            </button>
+            <button type="button" className="btn btn-outline-secondary btn-sm" onClick={() => setEditing(false)} disabled={saving}>
+              Cancelar
+            </button>
+          </div>
+        </form>
+      ) : (
+        canEdit && playable && (
+          <button type="button" className={`btn btn-sm w-100 mt-2 ${match.winner ? "btn-outline-secondary" : "btn-success"}`} onClick={open}>
+            {match.winner ? "Corregir resultado" : "Poner resultado"}
+          </button>
+        )
+      )}
+    </div>
+  );
+};
+
 export const Tournaments = () => {
   const navigate = useNavigate();
 
@@ -404,48 +550,28 @@ export const Tournaments = () => {
     }
   };
 
-  const handleSetWinner = async (matchId, winnerTeamId) => {
-    const loggedUser = getLoggedUser();
+  // Guarda el marcador; el servidor decide el ganador y lo pasa a la siguiente ronda.
+  // Lanza el error para que la tarjeta del partido lo enseñe en su sitio.
+  const handleSaveScore = async (matchId, sets) => {
+    const data = await api(
+      `/api/tournaments/${selectedBracket.tournament.id}/bracket/matches/${matchId}/winner`,
+      { method: "PUT", body: { sets } }
+    );
 
-    if (!loggedUser) {
-      setError("Debes iniciar sesión");
-      navigate("/login");
-      return;
-    }
-
-    if (loggedUser.role !== "admin") {
-      setError("Solo el admin puede introducir resultados del torneo");
-      return;
-    }
-
-    if (!selectedBracket?.tournament?.id) {
-      setError("No hay cuadro seleccionado");
-      return;
-    }
-
-    try {
-      setError("");
-      setMessage("");
-
-      const data = await api(
-        `/api/tournaments/${selectedBracket.tournament.id}/bracket/matches/${matchId}/winner`,
-        { method: "PUT", body: { winner_team_id: winnerTeamId } }
-      );
-
-      setMessage("Resultado guardado. El ranking se ha actualizado.");
-
-      setSelectedBracket({
-        ...selectedBracket,
-        rounds: data.bracket.rounds,
-        champion: data.bracket.champion,
-      });
-
-      getTournaments();
-    } catch (error) {
-      console.error(error);
-      setError(error.message || "No se pudo guardar el resultado");
-    }
+    setSelectedBracket((current) => ({
+      ...current,
+      rounds: data.bracket.rounds,
+      champion: data.bracket.champion,
+    }));
+    setError("");
+    setMessage(
+      data.bracket.champion
+        ? `Final guardada. Campeones: ${data.bracket.champion.label}.`
+        : "Resultado guardado. El ganador pasa a la siguiente ronda y cuenta en el ranking."
+    );
+    getTournaments();
   };
+
 
   const handleCloseTournament = async (tournamentId) => {
     const loggedUser = getLoggedUser();
@@ -915,118 +1041,23 @@ export const Tournaments = () => {
                 style={{ alignItems: "flex-start" }}
               >
                 {selectedBracket.rounds.map((round, roundIndex) => (
-                  <div key={roundIndex} style={{ minWidth: "260px" }}>
+                  <div key={roundIndex} style={{ minWidth: "280px" }}>
                     <div className="text-center fw-bold mb-3 bg-dark text-white py-2 rounded">
                       {round.name}
                     </div>
 
                     <div className="d-flex flex-column gap-3">
                       {round.matches.map((match, matchIndex) => (
-                        <div
+                        <MatchCard
                           key={match.match_id || matchIndex}
-                          className="border rounded p-2 bg-light shadow-sm"
-                        >
-                          <div className="small text-muted mb-2">
-                            Partido {matchIndex + 1}
-                            {match.schedule && (
-                              <strong className="ms-1 text-body">
-                                · {match.schedule.court_name}, {match.schedule.start_time}
-                              </strong>
-                            )}
-                          </div>
-
-                          <div
-                            className={
-                              match.team_1 && match.winner?.team_id === match.team_1.team_id
-                                ? "border border-success rounded p-2 mb-2 bg-white"
-                                : "border rounded p-2 mb-2 bg-white"
-                            }
-                          >
-                            {match.team_1 ? (
-                              match.team_1.status === "bye" ? (
-                                <div className="text-muted">BYE</div>
-                              ) : (
-                                <>
-                                  <div>{match.team_1.player_1}</div>
-                                  <div>{match.team_1.player_2}</div>
-
-                                  {loggedUser?.role === "admin" &&
-                                    match.winner?.team_id !== match.team_1.team_id &&
-                                    match.team_2 &&
-                                    match.team_2.status !== "bye" && (
-                                      <button
-                                        type="button"
-                                        className="btn btn-success btn-sm mt-2"
-                                        onClick={() =>
-                                          handleSetWinner(
-                                            match.match_id,
-                                            match.team_1.team_id
-                                          )
-                                        }
-                                      >
-                                        {match.winner ? "Corregir: gana esta" : "Gana esta pareja"}
-                                      </button>
-                                    )}
-
-                                  {match.winner?.team_id ===
-                                    match.team_1.team_id && (
-                                    <div className="badge bg-success mt-2">
-                                      Ganador
-                                    </div>
-                                  )}
-                                </>
-                              )
-                            ) : (
-                              <div className="text-muted">Pendiente</div>
-                            )}
-                          </div>
-
-                          <div
-                            className={
-                              match.team_2 && match.winner?.team_id === match.team_2.team_id
-                                ? "border border-success rounded p-2 bg-white"
-                                : "border rounded p-2 bg-white"
-                            }
-                          >
-                            {match.team_2 ? (
-                              match.team_2.status === "bye" ? (
-                                <div className="text-muted">BYE</div>
-                              ) : (
-                                <>
-                                  <div>{match.team_2.player_1}</div>
-                                  <div>{match.team_2.player_2}</div>
-
-                                  {loggedUser?.role === "admin" &&
-                                    match.winner?.team_id !== match.team_2.team_id &&
-                                    match.team_1 &&
-                                    match.team_1.status !== "bye" && (
-                                      <button
-                                        type="button"
-                                        className="btn btn-success btn-sm mt-2"
-                                        onClick={() =>
-                                          handleSetWinner(
-                                            match.match_id,
-                                            match.team_2.team_id
-                                          )
-                                        }
-                                      >
-                                        {match.winner ? "Corregir: gana esta" : "Gana esta pareja"}
-                                      </button>
-                                    )}
-
-                                  {match.winner?.team_id ===
-                                    match.team_2.team_id && (
-                                    <div className="badge bg-success mt-2">
-                                      Ganador
-                                    </div>
-                                  )}
-                                </>
-                              )
-                            ) : (
-                              <div className="text-muted">Pendiente</div>
-                            )}
-                          </div>
-                        </div>
+                          match={match}
+                          number={matchIndex + 1}
+                          canEdit={
+                            loggedUser?.role === "admin" &&
+                            !selectedBracket.rounds[roundIndex + 1]?.matches[Math.floor(matchIndex / 2)]?.winner
+                          }
+                          onSave={handleSaveScore}
+                        />
                       ))}
                     </div>
                   </div>
@@ -1035,8 +1066,9 @@ export const Tournaments = () => {
             )}
 
             <p className="text-muted small mt-3 mb-0">
-              Cada resultado cuenta en el ranking del club. Un resultado se puede corregir
-              mientras la siguiente ronda no tenga ganador.
+              Escribe los juegos de cada set y el ganador pasa solo a la siguiente ronda.
+              Cada partido cuenta en el ranking. Un resultado se puede corregir mientras
+              la siguiente ronda no se haya jugado.
             </p>
           </div>
         </div>

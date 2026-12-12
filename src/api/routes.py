@@ -218,6 +218,46 @@ def team_player_ids(team):
     return [pid for pid in (team.get("player_1_id"), team.get("player_2_id")) if pid]
 
 
+def check_set(games_1, games_2, number):
+    """Error si el set no es posible. Un set acaba 6-0 … 6-4, 7-5 o 7-6; el tercero
+    también puede ser un súper tie-break (10-8, 12-10…)."""
+    high, low = max(games_1, games_2), min(games_1, games_2)
+    normal_set = (high == 6 and low <= 4) or (high == 7 and low in (5, 6))
+    super_tiebreak = number == 3 and high >= 10 and high - low >= 2 and (high == 10 or high - low == 2)
+    if low < 0 or not (normal_set or super_tiebreak):
+        return f"El set {number} no es válido ({games_1}-{games_2}). Un set acaba 6-4, 7-5 o 7-6."
+    return None
+
+
+def winner_from_sets(raw_sets):
+    """[[6, 4], [3, 6], [10, 8]] (juegos de la pareja 1 y de la 2) -> (1 o 2, sets limpios, error)."""
+    try:
+        sets = [
+            [int(a), int(b)] for a, b in (raw_sets or [])
+            if not (a in (None, "") and b in (None, ""))
+        ]
+    except (TypeError, ValueError):
+        return None, None, "Escribe los juegos de cada set con números"
+
+    if len(sets) < 2:
+        return None, None, "Escribe al menos los dos primeros sets"
+    if len(sets) > 3:
+        return None, None, "Un partido tiene como mucho 3 sets"
+
+    won = [0, 0]
+    for number, (a, b) in enumerate(sets, start=1):
+        error = check_set(a, b, number)
+        if error:
+            return None, None, error
+        if number == 3 and won[0] != won[1]:
+            return None, None, "Sobra el tercer set: el partido ya estaba decidido"
+        won[0 if a > b else 1] += 1
+
+    if won[0] == won[1]:
+        return None, None, "Cada pareja ha ganado un set: falta el tercero"
+    return (1 if won[0] > won[1] else 2), sets, None
+
+
 def apply_match_to_ranking(winner, loser, sign):
     """Suma (sign=1) o resta (sign=-1) un partido de torneo al ranking de los 4 jugadores."""
     for user_id in team_player_ids(winner):
@@ -1600,9 +1640,16 @@ def update_bracket_match_winner(tournament_id, match_id):
         return jsonify({"error": "Missing JSON body"}), 400
 
     winner_team_id = data.get("winner_team_id")
+    sets = None
 
-    if not winner_team_id:
-        return jsonify({"error": "winner_team_id is required"}), 400
+    if data.get("sets") is not None:
+        # Con el marcador, el ganador lo calcula el servidor
+        side, sets, score_error = winner_from_sets(data.get("sets"))
+        if score_error:
+            return jsonify({"error": score_error}), 400
+        winner_team_id = side
+    elif not winner_team_id:
+        return jsonify({"error": "Escribe el resultado del partido"}), 400
 
     tournament = Tournament.query.get(tournament_id)
 
@@ -1643,6 +1690,10 @@ def update_bracket_match_winner(tournament_id, match_id):
 
     valid_winner = None
 
+    if sets is not None:
+        # El marcador va siempre de la pareja de arriba (team_1) a la de abajo (team_2)
+        winner_team_id = ((team_1 if winner_team_id == 1 else team_2) or {}).get("team_id")
+
     if team_1 and team_1.get("team_id") == winner_team_id:
         valid_winner = team_1
 
@@ -1669,6 +1720,11 @@ def update_bracket_match_winner(tournament_id, match_id):
 
     previous_winner = current_match.get("winner")
     if previous_winner and previous_winner.get("team_id") == valid_winner.get("team_id"):
+        # Mismo ganador: solo cambia el marcador
+        current_match["score"] = sets
+        tournament.bracket = bracket
+        flag_modified(tournament, "bracket")
+        db.session.commit()
         return jsonify({
             "message": "Resultado guardado",
             "tournament": tournament.serialize(),
@@ -1683,6 +1739,7 @@ def update_bracket_match_winner(tournament_id, match_id):
     loser = team_2 if valid_winner is team_1 else team_1
     apply_match_to_ranking(valid_winner, loser, 1)
     current_match["winner"] = valid_winner
+    current_match["score"] = sets
     current_match["ranked"] = True
 
     if next_match is not None:
@@ -2049,16 +2106,10 @@ def upload_match_result():
     except (TypeError, ValueError):
         return jsonify({"error": "Revisa los jugadores y los juegos de cada set"}), 400
 
-    # Un set de pádel acaba 6-0 … 6-4, 7-5 o 7-6
     for index in range(0, len(games), 2):
-        high, low = max(games[index], games[index + 1]), min(games[index], games[index + 1])
-        normal_set = (high == 6 and low <= 4) or (high == 7 and low in (5, 6))
-        # El tercero también puede ser un súper tie-break (10-8, 12-10…)
-        super_tiebreak = index == 4 and high >= 10 and high - low >= 2 and (high == 10 or high - low == 2)
-        if low < 0 or not (normal_set or super_tiebreak):
-            return jsonify({
-                "error": f"El set {index // 2 + 1} no es válido ({games[index]}-{games[index + 1]}). Un set acaba 6-4, 7-5 o 7-6."
-            }), 400
+        set_error = check_set(games[index], games[index + 1], index // 2 + 1)
+        if set_error:
+            return jsonify({"error": set_error}), 400
 
     player_ids = [
         team1_drive_id,
