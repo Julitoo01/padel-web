@@ -1,5 +1,9 @@
 import { useEffect, useState } from "react";
+import { PageHeader } from "../components/PageHeader";
 import { useNavigate } from "react-router-dom";
+
+const tournamentDate = (date, options) =>
+  new Date(`${date}T12:00:00`).toLocaleDateString("es-ES", options).replace(".", "");
 
 export const Tournaments = () => {
   const navigate = useNavigate();
@@ -581,13 +585,11 @@ export const Tournaments = () => {
   );
 
   return (
-    <div className="container my-5">
-      <div className="pw-page-head">
-        <div>
-          <h1 className="fw-bold mb-2">Torneos</h1>
-          <p className="text-muted mb-0">Inscribe a tu pareja en los próximos torneos del club.</p>
-        </div>
-      </div>
+    <div className="pw-page">
+      <PageHeader eyebrow="Competición" title="Torneos">
+        Inscribe a tu pareja en los próximos torneos del club.
+      </PageHeader>
+      <div className="container pw-page-body">
 
       {!loggedUser && (
         <div className="alert alert-warning">Inicia sesión para inscribirte en un torneo.</div>
@@ -734,31 +736,35 @@ export const Tournaments = () => {
             <div className="col-md-4" key={tournament.id}>
               <div className="card h-100">
                 <div className="card-body p-4 d-flex flex-column">
-                  <div className="d-flex justify-content-between align-items-start gap-2 mb-2">
-                    <span className="pw-date">
-                      {new Date(`${tournament.date}T12:00:00`).toLocaleDateString("es-ES", {
-                        weekday: "long",
-                        day: "numeric",
-                        month: "long",
-                      })}
-                    </span>
-                    {isClosed ? (
-                      <span className="pw-status pw-status-closed">Cerrado</span>
-                    ) : isFull ? (
-                      <span className="pw-status pw-status-full">Completo</span>
-                    ) : !hasEnoughPlaces ? (
-                      <span className="pw-status pw-status-last">Última plaza</span>
-                    ) : (
-                      <span className="pw-status pw-status-open">Abierto</span>
-                    )}
+                  <div className="d-flex align-items-start gap-3 mb-3">
+                    <div className="pw-datetile" aria-hidden="true">
+                      <span>{tournamentDate(tournament.date, { weekday: "short" })}</span>
+                      <strong>{tournamentDate(tournament.date, { day: "numeric" })}</strong>
+                      <span>{tournamentDate(tournament.date, { month: "short" })}</span>
+                    </div>
+                    <div className="min-w-0 flex-grow-1">
+                      <div className="d-flex justify-content-between align-items-start gap-2">
+                        <h2 className="h5 fw-bold mb-1">{tournament.name}</h2>
+                        {isClosed ? (
+                          <span className="pw-status pw-status-closed">Cerrado</span>
+                        ) : isFull ? (
+                          <span className="pw-status pw-status-full">Completo</span>
+                        ) : !hasEnoughPlaces ? (
+                          <span className="pw-status pw-status-last">Última plaza</span>
+                        ) : (
+                          <span className="pw-status pw-status-open">Abierto</span>
+                        )}
+                      </div>
+                      <p className="text-muted small mb-0">
+                        <span className="visually-hidden">
+                          {tournamentDate(tournament.date, { weekday: "long", day: "numeric", month: "long" })} ·{" "}
+                        </span>
+                        {[tournament.category, tournament.level && `Nivel ${tournament.level}`]
+                          .filter(Boolean)
+                          .join(" · ") || "Abierto a todos los niveles"}
+                      </p>
+                    </div>
                   </div>
-
-                  <h2 className="h5 fw-bold mb-1">{tournament.name}</h2>
-                  <p className="text-muted small mb-3">
-                    {[tournament.category, tournament.level && `Nivel ${tournament.level}`]
-                      .filter(Boolean)
-                      .join(" · ") || "Abierto a todos los niveles"}
-                  </p>
 
                   {tournament.description && (
                     <p className="text-muted small mb-3">{tournament.description}</p>
@@ -905,6 +911,11 @@ export const Tournaments = () => {
                         >
                           <div className="small text-muted mb-2">
                             Partido {matchIndex + 1}
+                            {match.schedule && (
+                              <strong className="ms-1 text-body">
+                                · {match.schedule.court_name}, {match.schedule.start_time}
+                              </strong>
+                            )}
                           </div>
 
                           <div
@@ -1232,6 +1243,7 @@ export const Tournaments = () => {
           </div>
         </div>
       )}
+      </div>
     </div>
   );
 };

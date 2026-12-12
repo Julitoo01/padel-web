@@ -12,6 +12,13 @@ const CourtArt = () => (
   </svg>
 );
 
+const clubFacts = [
+  { value: "6", label: "Pistas de cristal cubiertas" },
+  { value: "16:00 – 02:30", label: "Abierto todos los días" },
+  { value: "24 €/h", label: "Precio por pista" },
+  { value: "1h o 1h 30", label: "Duración de la reserva" },
+];
+
 const sections = [
   { to: "/courts", icon: "fa-table-cells-large", title: "Pistas", text: "Disponibilidad y reserva online" },
   { to: "/classes", icon: "fa-graduation-cap", title: "Clases", text: "Conoce a los profesores" },
@@ -24,20 +31,36 @@ export const Home = () => {
     <div>
       <section className="pw-hero">
         <div className="container">
+          <div className="pw-eyebrow">Club de pádel · A Coruña</div>
           <h1 className="m-0">Reserva tu pista de pádel</h1>
-          <p className="lead mt-3 mb-4">Pistas, clases y torneos del club en un solo sitio.</p>
+          <p className="lead mt-3 mb-4">
+            Consulta la disponibilidad en tiempo real y reserva en un minuto. Torneos, ranking y escuela
+            del club en un solo sitio.
+          </p>
           <div className="d-flex flex-wrap gap-2">
             <Link to="/courts" className="btn btn-success btn-lg">
               Reservar pista
             </Link>
-            <Link to="/classes" className="btn btn-lg pw-btn-ghost">
-              Ver clases
+            <Link to="/tournaments" className="btn btn-lg pw-btn-ghost">
+              Ver torneos
             </Link>
           </div>
+
+          <dl className="pw-hero-facts">
+            {clubFacts.map((fact) => (
+              <div key={fact.label}>
+                <dt>{fact.label}</dt>
+                <dd>{fact.value}</dd>
+              </div>
+            ))}
+          </dl>
         </div>
       </section>
 
       <section className="container pt-5" aria-label="El club en fotos">
+        <div className="pw-block-head">
+          <h2>El club</h2>
+        </div>
         <div className="pw-gallery">
           {clubGallery.map((photo, index) => (
             <figure className={`pw-photo ${index === 0 ? "pw-photo-main" : ""}`} key={photo.title}>
@@ -58,6 +81,9 @@ export const Home = () => {
       </section>
 
       <section className="container py-5">
+        <div className="pw-block-head">
+          <h2>Todo lo que ofrece la web</h2>
+        </div>
         <div className="pw-sections">
           {sections.map((section) => (
             <Link to={section.to} className="pw-section" key={section.to}>

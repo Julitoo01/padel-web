@@ -52,6 +52,13 @@ export const Navbar = () => {
               </NavLink>
             </li>
           ))}
+          {user?.role === "admin" && (
+            <li>
+              <NavLink className="pw-nav-link" to="/club">
+                Panel del club
+              </NavLink>
+            </li>
+          )}
         </ul>
 
         <div className="pw-nav-actions">

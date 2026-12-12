@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { PageHeader } from "../components/PageHeader";
 
 const pad = (n) => `${n}`.padStart(2, "0");
 
@@ -275,17 +276,14 @@ export const Courts = () => {
     new Date(`${date}T12:00:00`).toLocaleDateString("es-ES", options);
 
   return (
-    <div className="container my-5">
-      <div className="pw-page-head">
-        <div>
-          <h1 className="fw-bold mb-2">Reservar pista</h1>
-          <p className="text-muted mb-0">
-            {courts.length > 0 && `${courts.length} pistas`}
-            {types.length === 1 && ` · ${types[0]}`}
-            {prices.length === 1 && ` · ${formatPrice(prices[0])} / 1h 30min`}
-          </p>
-        </div>
-      </div>
+    <div className="pw-page">
+      <PageHeader eyebrow="Reservas" title="Reservar pista">
+        {courts.length > 0 && `${courts.length} pistas`}
+        {types.length === 1 && ` · ${types[0]}`}
+        {prices.length === 1 && ` · ${formatPrice(prices[0])} / 1h 30min`}
+        {courts.length > 0 && " · Abierto de 16:00 a 02:30"}
+      </PageHeader>
+      <div className="container pw-page-body">
 
       {!loggedUser && (
         <div className="alert alert-warning">Inicia sesión para reservar una pista.</div>
@@ -448,6 +446,7 @@ export const Courts = () => {
           )}
         </form>
       )}
+      </div>
     </div>
   );
 };

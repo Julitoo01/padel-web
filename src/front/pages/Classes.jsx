@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { PageHeader } from "../components/PageHeader";
 
 const getInitials = (name = "") =>
   name
@@ -39,27 +40,30 @@ export const Classes = () => {
   }, [backendUrl]);
 
   return (
-    <div className="container my-5">
-      <div className="pw-page-head">
-        <div>
-          <h1 className="fw-bold mb-2">Clases</h1>
-          <p className="text-muted mb-0">
-            Clases particulares y grupales con los profesores del club.
-          </p>
+    <div className="pw-page">
+      <PageHeader
+        eyebrow="Escuela"
+        title="Clases"
+        actions={
+          <div className="pw-contact">
+            <span className="pw-contact-label">Para reservar una clase, llama al club</span>
+            {clubPhone ? (
+              <a href={`tel:${clubPhone.replace(/\s/g, "")}`} className="btn btn-success">
+                <i className="fa-solid fa-phone me-2" aria-hidden="true"></i>
+                {clubPhone}
+              </a>
+            ) : (
+              <span className="fw-semibold text-white">Pregunta en recepción</span>
+            )}
+          </div>
+        }
+      >
+        Clases particulares y grupales con los profesores del club.
+      </PageHeader>
+      <div className="container pw-page-body">
+        <div className="pw-block-head">
+          <h2>Profesores</h2>
         </div>
-
-        <div className="pw-contact">
-          <span className="text-muted small">Para reservar una clase, llama al club</span>
-          {clubPhone ? (
-            <a href={`tel:${clubPhone.replace(/\s/g, "")}`} className="btn btn-success">
-              <i className="fa-solid fa-phone me-2" aria-hidden="true"></i>
-              {clubPhone}
-            </a>
-          ) : (
-            <span className="fw-semibold">Pregunta en recepción</span>
-          )}
-        </div>
-      </div>
 
       {error && <div className="alert alert-danger">{error}</div>}
 
@@ -89,6 +93,7 @@ export const Classes = () => {
           ))}
         </div>
       )}
+      </div>
     </div>
   );
 };
