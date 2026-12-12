@@ -534,49 +534,58 @@ def plan_tournament(tournament_id):
     return jsonify({"bracket": bracket, "schedule": scheduled, "warnings": [], "saved": True}), 200
 
 
-# ---------- Informe semanal ----------
+# ---------- Informe semanal o mensual ----------
 
-def parse_week_param():
-    raw = request.args.get("week")
-    if not raw:
-        # Por defecto, la última semana completa (lunes a domingo)
-        today = club_today()
-        return today - timedelta(days=today.weekday() + 7)
-    return date.fromisoformat(raw)
+def report_params():
+    """period=week|month y date=AAAA-MM-DD (cualquier día del periodo). Por defecto, el último periodo completo."""
+    period = request.args.get("period", "week")
+    if period not in ("week", "month"):
+        raise ValueError("period")
+    raw = request.args.get("date")
+    if raw:
+        return period, date.fromisoformat(raw)
+    today = club_today()
+    if period == "month":
+        return period, today.replace(day=1) - timedelta(days=1)
+    return period, today - timedelta(days=today.weekday() + 7)
 
 
-@club_api.route("/club/weekly", methods=["GET"])
+def build_report():
+    from api.club_report import period_report
+
+    period, day = report_params()
+    courts = Court.query.filter_by(is_active=True).all()
+    prices = [c.price_per_hour for c in courts if c.price_per_hour]
+    return period_report(period, day, len(courts) or 6, round(sum(prices) / len(prices), 2) if prices else 24)
+
+
+@club_api.route("/club/report", methods=["GET"])
 @jwt_required()
-def club_weekly():
+def club_report():
     denied = require_admin()
     if denied:
         return denied
-    from api.weekly_report import week_report
-
     try:
-        day = parse_week_param()
+        return jsonify(build_report()), 200
     except ValueError:
-        return jsonify({"error": "Semana no válida"}), 400
-    courts_count = Court.query.filter_by(is_active=True).count() or 6
-    return jsonify(week_report(day, courts_count)), 200
+        return jsonify({"error": "Periodo o fecha no válidos"}), 400
 
 
-@club_api.route("/club/weekly.pdf", methods=["GET"])
+@club_api.route("/club/report.pdf", methods=["GET"])
 @jwt_required()
-def club_weekly_pdf():
+def club_report_pdf():
     denied = require_admin()
     if denied:
         return denied
     from flask import Response
-    from api.weekly_report import week_report, week_report_pdf
+    from api.club_report import report_pdf
 
     try:
-        day = parse_week_param()
+        data = build_report()
     except ValueError:
-        return jsonify({"error": "Semana no válida"}), 400
-    courts_count = Court.query.filter_by(is_active=True).count() or 6
-    data = week_report(day, courts_count)
-    pdf = week_report_pdf(data, os.getenv("CLUB_NAME") or "Club de pádel")
-    filename = f"informe-semanal-{data['week_start']}.pdf"
+        return jsonify({"error": "Periodo o fecha no válidos"}), 400
+    pdf = report_pdf(data, os.getenv("CLUB_NAME") or "Club de pádel")
+    kind = "mensual" if data["period"] == "month" else "semanal"
+    filename = f"informe-{kind}-{data['start'][:7] if data['period'] == 'month' else data['start']}.pdf"
     return Response(pdf, mimetype="application/pdf",
                     headers={"Content-Disposition": f'attachment; filename="{filename}"'})

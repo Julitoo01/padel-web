@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { TournamentPlanner } from "../components/TournamentPlanner";
-import { Delta, WeeklyReport } from "../components/WeeklyReport";
+import { ClubReport, Delta } from "../components/ClubReport";
 import "../assistant/club-panel.css";
 
 const pad = (n) => `${n}`.padStart(2, "0");
@@ -239,7 +239,7 @@ export const ClubPanel = () => {
   const dayLabel = new Date(`${day}T12:00:00`).toLocaleDateString("es-ES", { weekday: "long", day: "numeric", month: "long" });
   const TABS = [
     { id: "hoy", label: "Día" },
-    { id: "semana", label: "Informe semanal" },
+    { id: "informe", label: "Informe" },
     { id: "promos", label: "Horas flojas" },
     { id: "torneos", label: "Torneos" },
   ];
@@ -268,7 +268,7 @@ export const ClubPanel = () => {
       <div className="container py-4 py-lg-5">
         {error && <div className="alert alert-warning">{error}</div>}
 
-        {tab === "semana" && <WeeklyReport backendUrl={backendUrl} headers={authHeaders} />}
+        {tab === "informe" && <ClubReport backendUrl={backendUrl} headers={authHeaders} />}
 
         {tab === "hoy" && (
           <>
