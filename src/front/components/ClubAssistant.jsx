@@ -190,7 +190,6 @@ export const ClubAssistant = () => {
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
         body: JSON.stringify({
-          user_id: user.id,
           court_id: slot.court_id,
           date: slot.date,
           start_time: slot.start_time,

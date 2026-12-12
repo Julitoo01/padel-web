@@ -240,6 +240,7 @@ class Tournament(db.Model):
             "level": self.level,
             "max_players": self.max_players,
             "registered_players": len(self.registrations) if self.registrations else 0,
+            "player_ids": [r.user_id for r in self.registrations or []],
             "price": self.price,
             "status": self.status,
             "description": self.description,
@@ -268,6 +269,8 @@ class TournamentRegistration(db.Model):
     )
 
     partner_name = db.Column(db.String(120), nullable=True)
+    # Compañero de pareja (el nombre puede cambiar o repetirse; el id no)
+    partner_id = db.Column(db.Integer, nullable=True)
     status = db.Column(db.String(50), default="registered")
 
     def __repr__(self):
@@ -281,6 +284,7 @@ class TournamentRegistration(db.Model):
             "user_id": self.user_id,
             "user": self.user.name if self.user and self.user.name else self.user.email if self.user else None,
             "partner_name": self.partner_name,
+            "partner_id": self.partner_id,
             "status": self.status,
         }
 

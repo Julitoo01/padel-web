@@ -728,3 +728,12 @@ h1, h2, h3, h4, h5, .display-1, .display-2, .display-3, .display-4, .pw-heading 
   .pw-avatar-lg { flex-basis: 60px; height: 60px; font-size: 1.25rem; }
   .pw-booking { gap: 0.75rem; padding: 0.85rem 1rem; }
 }
+
+/* Confirmación dentro de la tarjeta (sin ventanas emergentes del navegador) */
+.pw-confirm {
+  border: 1px solid var(--pw-border, #dfe3e8);
+  border-radius: 10px;
+  padding: 0.75rem;
+  background: #F7F8FA;
+}
+.pw-scroll-anchor { scroll-margin-top: 80px; }

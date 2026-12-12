@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { setSession } from "../session";
 import { useNavigate, Link } from "react-router-dom";
 
 export const Register = () => {
@@ -47,7 +48,6 @@ export const Register = () => {
           email: formData.email,
           password: formData.password,
           level: formData.level,
-          role: "player",
         }),
       });
 
@@ -57,10 +57,9 @@ export const Register = () => {
         throw new Error(data.error || "Error al registrarse");
       }
 
-      localStorage.setItem("token", data.token);
-      localStorage.setItem("user", JSON.stringify(data.user));
+      setSession(data.token, data.user);
 
-      navigate("/");
+      navigate(sessionStorage.getItem("pw_return_to") || "/");
     } catch (error) {
       console.error(error);
       setError(error.message || "No se pudo registrar el usuario");
