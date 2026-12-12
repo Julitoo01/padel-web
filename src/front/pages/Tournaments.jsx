@@ -1,9 +1,156 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { PageHeader } from "../components/PageHeader";
 import { useNavigate } from "react-router-dom";
+import { api, getUser } from "../session";
 
 const tournamentDate = (date, options) =>
   new Date(`${date}T12:00:00`).toLocaleDateString("es-ES", options).replace(".", "");
+
+// Ganador según el marcador (igual que el servidor): 1, 2 o null si aún no está decidido
+const scoreWinner = (sets) => {
+  const won = [0, 0];
+  sets.forEach(([a, b]) => {
+    if (a === "" || b === "" || Number(a) === Number(b)) return;
+    won[Number(a) > Number(b) ? 0 : 1] += 1;
+  });
+  if (won[0] >= 2) return 1;
+  if (won[1] >= 2) return 2;
+  return null;
+};
+
+const emptySets = () => [["", ""], ["", ""], ["", ""]];
+
+const MatchCard = ({ match, number, canEdit, onSave }) => {
+  const [editing, setEditing] = useState(false);
+  const [sets, setSets] = useState(emptySets);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+
+  const t1 = match.team_1;
+  const t2 = match.team_2;
+  const hasBye = t1?.status === "bye" || t2?.status === "bye";
+  const playable = Boolean(t1 && t2 && !hasBye);
+  const score = match.score || [];
+
+  const open = () => {
+    const current = emptySets();
+    score.forEach(([a, b], i) => { current[i] = [String(a), String(b)]; });
+    setSets(current);
+    setError("");
+    setEditing(true);
+  };
+
+  const change = (setIndex, side, value) => {
+    const clean = value.replace(/\D/g, "").slice(0, 2);
+    setSets((prev) => prev.map((pair, i) => (i === setIndex ? pair.map((v, s) => (s === side ? clean : v)) : pair)));
+  };
+
+  const filled = sets.filter(([a, b]) => a !== "" || b !== "");
+  const preview = scoreWinner(filled);
+  const needsThird = scoreWinner(sets.slice(0, 2)) === null && sets[0][0] !== "" && sets[1][0] !== "";
+
+  const save = async (event) => {
+    event.preventDefault();
+    setSaving(true);
+    setError("");
+    try {
+      await onSave(match.match_id, filled.map(([a, b]) => [Number(a), Number(b)]));
+      setEditing(false);
+    } catch (err) {
+      setError(err.message || "No se pudo guardar el resultado");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const isWinner = (team) => Boolean(team && match.winner && match.winner.team_id === team.team_id);
+
+  const row = (team, side) => (
+    <div className={`pw-match-team${isWinner(team) ? " is-winner" : ""}${match.winner && !isWinner(team) && playable ? " is-loser" : ""}`}>
+      <div className="pw-match-names">
+        {!team ? (
+          <span className="text-muted">Por decidir</span>
+        ) : team.status === "bye" ? (
+          <span className="text-muted">Sin rival</span>
+        ) : (
+          <>
+            <span>{team.player_1}</span>
+            <span>{team.player_2}</span>
+          </>
+        )}
+      </div>
+      {score.length > 0 && (
+        <div className="pw-match-score" aria-label="Juegos por set">
+          {score.map((pair, i) => (
+            <span key={i} className={pair[side] > pair[1 - side] ? "is-set-won" : ""}>{pair[side]}</span>
+          ))}
+        </div>
+      )}
+      {isWinner(team) && !score.length && hasBye && <span className="pw-match-tag">Pasa directa</span>}
+    </div>
+  );
+
+  return (
+    <div className="pw-match">
+      <div className="pw-match-head">
+        <span>Partido {number}</span>
+        {match.schedule && <strong>{match.schedule.court_name} · {match.schedule.start_time}</strong>}
+      </div>
+
+      {row(t1, 0)}
+      {row(t2, 1)}
+
+      {editing ? (
+        <form className="pw-score-form" onSubmit={save}>
+          <div className="pw-score-grid" role="group" aria-label="Juegos de cada set">
+            <span></span>
+            {[1, 2, 3].map((n) => (
+              <span key={n} className="pw-score-label">{n === 3 ? "Set 3" : `Set ${n}`}</span>
+            ))}
+            {[0, 1].map((side) => (
+              <div key={side} className="pw-score-row">
+                <span className="pw-score-team">{(side === 0 ? t1 : t2).player_1.split(" ")[0]} / {(side === 0 ? t1 : t2).player_2.split(" ")[0]}</span>
+                {sets.map((pair, i) => (
+                  <input
+                    key={i}
+                    className="form-control form-control-sm"
+                    inputMode="numeric"
+                    aria-label={`Set ${i + 1}, ${side === 0 ? "pareja de arriba" : "pareja de abajo"}`}
+                    placeholder={i === 2 && !needsThird ? "–" : ""}
+                    value={pair[side]}
+                    onChange={(e) => change(i, side, e.target.value)}
+                  />
+                ))}
+              </div>
+            ))}
+          </div>
+          <p className="small mb-2 mt-2">
+            {preview
+              ? <>Gana <strong>{(preview === 1 ? t1 : t2).label}</strong></>
+              : needsThird
+              ? "Un set cada pareja: escribe el tercero (puede ser súper tie-break, 10-8)."
+              : "Escribe los juegos de cada set, por ejemplo 6-4 y 7-5."}
+          </p>
+          {error && <div className="alert alert-danger py-1 px-2 small mb-2">{error}</div>}
+          <div className="d-flex gap-2">
+            <button type="submit" className="btn btn-dark btn-sm flex-grow-1" disabled={saving || !preview}>
+              {saving ? "Guardando…" : "Guardar resultado"}
+            </button>
+            <button type="button" className="btn btn-outline-secondary btn-sm" onClick={() => setEditing(false)} disabled={saving}>
+              Cancelar
+            </button>
+          </div>
+        </form>
+      ) : (
+        canEdit && playable && (
+          <button type="button" className={`btn btn-sm w-100 mt-2 ${match.winner ? "btn-outline-secondary" : "btn-success"}`} onClick={open}>
+            {match.winner ? "Corregir resultado" : "Poner resultado"}
+          </button>
+        )
+      )}
+    </div>
+  );
+};
 
 export const Tournaments = () => {
   const navigate = useNavigate();
@@ -46,16 +193,12 @@ export const Tournaments = () => {
   const [error, setError] = useState("");
 
   const backendUrl = import.meta.env.VITE_BACKEND_URL || "";
+  // Confirmación dentro de la tarjeta: { type: "close" | "delete" | "reopen" | "leave", id }
+  const [confirming, setConfirming] = useState(null);
+  const [working, setWorking] = useState(false);
+  const panelRef = useRef(null);
 
-  const getLoggedUser = () => {
-    const storedUser = localStorage.getItem("user");
-
-    if (!storedUser) {
-      return null;
-    }
-
-    return JSON.parse(storedUser);
-  };
+  const getLoggedUser = getUser;
 
   const getTournaments = async () => {
     try {
@@ -75,21 +218,15 @@ export const Tournaments = () => {
     }
   };
 
+  // La lista de jugadores (para elegir pareja) solo se pide con sesión iniciada
   const getUsers = async () => {
+    if (!getLoggedUser()) return;
     try {
       setUsersLoading(true);
-
-      const response = await fetch(`${backendUrl}/api/users`);
-
-      if (!response.ok) {
-        throw new Error("Error al cargar usuarios");
-      }
-
-      const data = await response.json();
-      setUsers(data);
+      setUsers(await api("/api/users"));
     } catch (error) {
       console.error(error);
-      setError("No se pudieron cargar los usuarios");
+      setError(error.message || "No se pudieron cargar los jugadores");
     } finally {
       setUsersLoading(false);
     }
@@ -99,6 +236,13 @@ export const Tournaments = () => {
     getTournaments();
     getUsers();
   }, []);
+
+  // Al abrir el cuadro, la inscripción o la edición, se lleva la vista hasta ahí
+  useEffect(() => {
+    if ((selectedBracket || selectedTournament || editingTournament) && panelRef.current) {
+      panelRef.current.scrollIntoView?.({ behavior: "smooth", block: "start" });
+    }
+  }, [selectedBracket, selectedTournament, editingTournament]);
 
   const openRegistrationForm = (tournament) => {
     const loggedUser = getLoggedUser();
@@ -177,13 +321,9 @@ export const Tournaments = () => {
       setError("");
       setMessage("");
 
-      const response = await fetch(`${backendUrl}/api/tournaments`, {
+      await api("/api/tournaments", {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          admin_id: loggedUser.id,
+        body: {
           name: createTournamentData.name,
           date: createTournamentData.date,
           category: createTournamentData.category,
@@ -191,14 +331,8 @@ export const Tournaments = () => {
           max_players: Number(createTournamentData.max_players),
           price: Number(createTournamentData.price),
           description: createTournamentData.description,
-        }),
+        },
       });
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data.error || "No se pudo crear el torneo");
-      }
 
       setMessage("Torneo creado correctamente");
 
@@ -289,32 +423,18 @@ export const Tournaments = () => {
       setError("");
       setMessage("");
 
-      const response = await fetch(
-        `${backendUrl}/api/tournaments/${editingTournament.id}`,
-        {
-          method: "PUT",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            admin_id: loggedUser.id,
-            name: editTournamentData.name,
-            date: editTournamentData.date,
-            category: editTournamentData.category,
-            level: editTournamentData.level,
-            max_players: Number(editTournamentData.max_players),
-            price: Number(editTournamentData.price),
-            description: editTournamentData.description,
-            status: "open",
-          }),
-        }
-      );
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data.error || "No se pudo actualizar el torneo");
-      }
+      await api(`/api/tournaments/${editingTournament.id}`, {
+        method: "PUT",
+        body: {
+          name: editTournamentData.name,
+          date: editTournamentData.date,
+          category: editTournamentData.category,
+          level: editTournamentData.level,
+          max_players: Number(editTournamentData.max_players),
+          price: Number(editTournamentData.price),
+          description: editTournamentData.description,
+        },
+      });
 
       setMessage("Torneo actualizado correctamente");
       closeEditTournamentForm();
@@ -333,45 +453,24 @@ export const Tournaments = () => {
       return;
     }
 
-    const confirmDelete = window.confirm(
-      `¿Seguro que quieres eliminar el torneo "${tournament.name}"? Esta acción no se puede deshacer.`
-    );
-
-    if (!confirmDelete) {
-      return;
-    }
-
     try {
+      setWorking(true);
       setError("");
       setMessage("");
       setSelectedTournament(null);
       setSelectedBracket(null);
       setEditingTournament(null);
 
-      const response = await fetch(
-        `${backendUrl}/api/tournaments/${tournament.id}`,
-        {
-          method: "DELETE",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            admin_id: loggedUser.id,
-          }),
-        }
-      );
+      await api(`/api/tournaments/${tournament.id}`, { method: "DELETE" });
 
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data.error || "No se pudo eliminar el torneo");
-      }
-
-      setMessage("Torneo eliminado correctamente");
+      setMessage("Torneo eliminado");
       getTournaments();
     } catch (error) {
       console.error(error);
       setError(error.message || "No se pudo eliminar el torneo");
+    } finally {
+      setConfirming(null);
+      setWorking(false);
     }
   };
 
@@ -405,25 +504,10 @@ export const Tournaments = () => {
       setError("");
       setMessage("");
 
-      const response = await fetch(
-        `${backendUrl}/api/tournaments/${selectedTournament.id}/join`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            user_id: loggedUser.id,
-            partner_id: Number(formData.partner_id),
-          }),
-        }
-      );
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data.error || "Error al inscribirse al torneo");
-      }
+      const data = await api(`/api/tournaments/${selectedTournament.id}/join`, {
+        method: "POST",
+        body: { partner_id: Number(formData.partner_id) },
+      });
 
       setMessage(data.message || "Pareja inscrita correctamente");
       setSelectedTournament(null);
@@ -466,63 +550,28 @@ export const Tournaments = () => {
     }
   };
 
-  const handleSetWinner = async (matchId, winnerTeamId) => {
-    const loggedUser = getLoggedUser();
+  // Guarda el marcador; el servidor decide el ganador y lo pasa a la siguiente ronda.
+  // Lanza el error para que la tarjeta del partido lo enseñe en su sitio.
+  const handleSaveScore = async (matchId, sets) => {
+    const data = await api(
+      `/api/tournaments/${selectedBracket.tournament.id}/bracket/matches/${matchId}/winner`,
+      { method: "PUT", body: { sets } }
+    );
 
-    if (!loggedUser) {
-      setError("Debes iniciar sesión");
-      navigate("/login");
-      return;
-    }
-
-    if (loggedUser.role !== "admin") {
-      setError("Solo el admin puede introducir resultados del torneo");
-      return;
-    }
-
-    if (!selectedBracket?.tournament?.id) {
-      setError("No hay cuadro seleccionado");
-      return;
-    }
-
-    try {
-      setError("");
-      setMessage("");
-
-      const response = await fetch(
-        `${backendUrl}/api/tournaments/${selectedBracket.tournament.id}/bracket/matches/${matchId}/winner`,
-        {
-          method: "PUT",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            winner_team_id: winnerTeamId,
-            admin_id: loggedUser.id,
-          }),
-        }
-      );
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data.error || "No se pudo guardar el ganador");
-      }
-
-      setMessage("Resultado guardado correctamente");
-
-      setSelectedBracket({
-        ...selectedBracket,
-        rounds: data.bracket.rounds,
-        champion: data.bracket.champion,
-      });
-
-      getTournaments();
-    } catch (error) {
-      console.error(error);
-      setError(error.message || "No se pudo guardar el resultado");
-    }
+    setSelectedBracket((current) => ({
+      ...current,
+      rounds: data.bracket.rounds,
+      champion: data.bracket.champion,
+    }));
+    setError("");
+    setMessage(
+      data.bracket.champion
+        ? `Final guardada. Campeones: ${data.bracket.champion.label}.`
+        : "Resultado guardado. El ganador pasa a la siguiente ronda y cuenta en el ranking."
+    );
+    getTournaments();
   };
+
 
   const handleCloseTournament = async (tournamentId) => {
     const loggedUser = getLoggedUser();
@@ -538,50 +587,68 @@ export const Tournaments = () => {
       return;
     }
 
-    const confirmClose = window.confirm(
-      "¿Seguro que quieres cerrar las inscripciones? Se generará el cuadro y ya no podrán inscribirse más parejas."
-    );
-
-    if (!confirmClose) {
-      return;
-    }
-
     try {
+      setWorking(true);
       setError("");
       setMessage("");
       setSelectedTournament(null);
       setSelectedBracket(null);
       setEditingTournament(null);
 
-      const response = await fetch(
-        `${backendUrl}/api/tournaments/${tournamentId}/close`,
-        {
-          method: "PUT",
-          headers: {
-            "Content-Type": "application/json",
-          },
-        }
-      );
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data.error || "No se pudo cerrar el torneo");
-      }
-
-      setMessage("Inscripciones cerradas y cuadro generado correctamente");
+      const data = await api(`/api/tournaments/${tournamentId}/close`, { method: "PUT" });
 
       getTournaments();
+      // Se enseña el cuadro recién generado
+      await getTournamentBracket(data.tournament);
+      setMessage("Inscripciones cerradas. Este es el cuadro del torneo.");
     } catch (error) {
       console.error(error);
-      setError(error.message || "No se pudo cerrar el torneo");
+      setError(error.message || "No se pudieron cerrar las inscripciones");
+    } finally {
+      setConfirming(null);
+      setWorking(false);
+    }
+  };
+
+  const handleReopenTournament = async (tournament) => {
+    try {
+      setWorking(true);
+      setError("");
+      setMessage("");
+      setSelectedBracket(null);
+      await api(`/api/tournaments/${tournament.id}/reopen`, { method: "PUT" });
+      setMessage(`Inscripciones abiertas de nuevo en ${tournament.name}. El cuadro se ha borrado.`);
+      getTournaments();
+    } catch (error) {
+      setError(error.message);
+    } finally {
+      setConfirming(null);
+      setWorking(false);
+    }
+  };
+
+  const handleLeaveTournament = async (tournament) => {
+    try {
+      setWorking(true);
+      setError("");
+      setMessage("");
+      await api(`/api/tournaments/${tournament.id}/join`, { method: "DELETE" });
+      setMessage(`Inscripción anulada en ${tournament.name}.`);
+      getTournaments();
+    } catch (error) {
+      setError(error.message);
+    } finally {
+      setConfirming(null);
+      setWorking(false);
     }
   };
 
   const loggedUser = getLoggedUser();
 
+  // No se puede elegir a quien ya está inscrito en ese torneo
+  const takenIds = new Set((selectedTournament?.player_ids || []).map(Number));
   const availablePartners = users.filter(
-    (user) => loggedUser && Number(user.id) !== Number(loggedUser.id)
+    (user) => loggedUser && Number(user.id) !== Number(loggedUser.id) && !takenIds.has(Number(user.id))
   );
 
   return (
@@ -731,6 +798,39 @@ export const Tournaments = () => {
           const hasEnoughPlaces = availablePlaces >= 2;
           const isClosed = tournament.status === "closed";
           const canRegister = !isFull && hasEnoughPlaces && !isClosed;
+          const isAdmin = loggedUser?.role === "admin";
+          const isRegistered = Boolean(
+            loggedUser && (tournament.player_ids || []).map(Number).includes(Number(loggedUser.id))
+          );
+          const confirmFor = confirming?.id === tournament.id ? confirming.type : null;
+          const confirmBox = {
+            close: {
+              title: "¿Cerrar inscripciones?",
+              text: `Se genera el cuadro con las ${Math.floor(registeredPlayers / 2)} parejas inscritas, ordenadas por nivel. Podrás reabrirlas mientras no haya resultados.`,
+              action: "Cerrar y generar cuadro",
+              run: () => handleCloseTournament(tournament.id),
+            },
+            reopen: {
+              title: "¿Reabrir inscripciones?",
+              text: "Se borra el cuadro actual y se liberan las pistas que tenía reservadas.",
+              action: "Reabrir",
+              run: () => handleReopenTournament(tournament),
+            },
+            delete: {
+              title: `¿Eliminar ${tournament.name}?`,
+              text: "Se borran el torneo, sus inscripciones y su cuadro. No se puede deshacer.",
+              action: "Eliminar torneo",
+              danger: true,
+              run: () => handleDeleteTournament(tournament),
+            },
+            leave: {
+              title: "¿Anular tu inscripción?",
+              text: "Se borra la inscripción de tu pareja y la tuya.",
+              action: "Anular inscripción",
+              danger: true,
+              run: () => handleLeaveTournament(tournament),
+            },
+          }[confirmFor];
 
           return (
             <div className="col-md-4" key={tournament.id}>
@@ -791,63 +891,104 @@ export const Tournaments = () => {
                   </div>
 
                   <div className="mt-auto"></div>
-                  {isClosed ? (
-                    <button
-                      className="btn btn-outline-dark w-100"
-                      onClick={() => getTournamentBracket(tournament)}
-                    >
-                      Ver cuadro
-                    </button>
-                  ) : (
-                    <>
-                      <button
-                        className="btn btn-success w-100"
-                        disabled={!canRegister}
-                        onClick={() => openRegistrationForm(tournament)}
-                      >
-                        {isFull
-                          ? "Completo"
-                          : !hasEnoughPlaces
-                          ? "No hay plazas para pareja"
-                          : "Inscribir pareja"}
-                      </button>
-
-                      {loggedUser?.role === "admin" && registeredPlayers >= 4 && (
-                        <button
-                          className="btn btn-outline-danger w-100 mt-2"
-                          onClick={() => handleCloseTournament(tournament.id)}
-                        >
-                          Cerrar inscripciones y generar cuadro
-                        </button>
-                      )}
-
-                      {loggedUser?.role === "admin" && registeredPlayers < 4 && (
-                        <small className="text-muted mt-2 d-block">
-                          Necesitas mínimo 4 jugadores inscritos para cerrar el
-                          torneo.
-                        </small>
-                      )}
-                    </>
+                  {isRegistered && (
+                    <p className="small fw-semibold text-success mb-2">Estás inscrito en este torneo</p>
                   )}
 
-                  {loggedUser?.role === "admin" && (
-                    <div className="mt-2">
-                      {tournament.status === "open" && (
+                  {confirmBox ? (
+                    <div className="pw-confirm" role="alertdialog" aria-label={confirmBox.title}>
+                      <p className="fw-semibold mb-1">{confirmBox.title}</p>
+                      <p className="small text-muted mb-2">{confirmBox.text}</p>
+                      <div className="d-flex gap-2">
                         <button
-                          className="btn btn-outline-primary w-100 mb-2"
-                          onClick={() => openEditTournamentForm(tournament)}
+                          type="button"
+                          className={`btn btn-sm ${confirmBox.danger ? "btn-danger" : "btn-dark"} flex-grow-1`}
+                          disabled={working}
+                          onClick={confirmBox.run}
                         >
-                          Editar torneo
+                          {working ? "Un momento…" : confirmBox.action}
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-sm btn-outline-secondary"
+                          disabled={working}
+                          onClick={() => setConfirming(null)}
+                        >
+                          Cancelar
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <>
+                      {isClosed ? (
+                        <button
+                          className="btn btn-outline-dark w-100"
+                          onClick={() => getTournamentBracket(tournament)}
+                        >
+                          Ver cuadro
+                        </button>
+                      ) : isRegistered ? (
+                        <button
+                          className="btn btn-outline-secondary w-100"
+                          onClick={() => setConfirming({ type: "leave", id: tournament.id })}
+                        >
+                          Anular inscripción
+                        </button>
+                      ) : (
+                        <button
+                          className="btn btn-success w-100"
+                          disabled={!canRegister}
+                          onClick={() => openRegistrationForm(tournament)}
+                        >
+                          {isFull
+                            ? "Completo"
+                            : !hasEnoughPlaces
+                            ? "No hay plazas para pareja"
+                            : "Inscribir pareja"}
                         </button>
                       )}
 
-                      <button
-                        className="btn btn-outline-danger w-100"
-                        onClick={() => handleDeleteTournament(tournament)}
-                      >
-                        Eliminar torneo
-                      </button>
-                    </div>
+                      {isAdmin && !isClosed && (
+                        registeredPlayers >= 4 ? (
+                          <button
+                            className="btn btn-dark w-100 mt-2"
+                            onClick={() => setConfirming({ type: "close", id: tournament.id })}
+                          >
+                            Cerrar inscripciones y generar cuadro
+                          </button>
+                        ) : (
+                          <small className="text-muted mt-2 d-block">
+                            Para cerrar inscripciones hacen falta al menos 2 parejas.
+                          </small>
+                        )
+                      )}
+
+                      {isAdmin && (
+                        <div className="d-flex gap-2 mt-2">
+                          {isClosed ? (
+                            <button
+                              className="btn btn-outline-secondary btn-sm flex-grow-1"
+                              onClick={() => setConfirming({ type: "reopen", id: tournament.id })}
+                            >
+                              Reabrir inscripciones
+                            </button>
+                          ) : (
+                            <button
+                              className="btn btn-outline-secondary btn-sm flex-grow-1"
+                              onClick={() => openEditTournamentForm(tournament)}
+                            >
+                              Editar
+                            </button>
+                          )}
+                          <button
+                            className="btn btn-outline-danger btn-sm flex-grow-1"
+                            onClick={() => setConfirming({ type: "delete", id: tournament.id })}
+                          >
+                            Eliminar
+                          </button>
+                        </div>
+                      )}
+                    </>
                   )}
                 </div>
               </div>
@@ -855,6 +996,8 @@ export const Tournaments = () => {
           );
         })}
       </div>
+
+      <div ref={panelRef} className="pw-scroll-anchor"></div>
 
       {bracketLoading && <p className="mt-4">Cargando cuadro...</p>}
 
@@ -868,7 +1011,7 @@ export const Tournaments = () => {
                 </h3>
 
                 <p className="text-muted mb-0">
-                  Cuadro fijo generado al cerrar inscripciones. Total parejas:{" "}
+                  Parejas ordenadas por nivel; las mejores no se cruzan hasta el final. Total parejas:{" "}
                   {selectedBracket.total_teams}
                 </p>
 
@@ -898,116 +1041,23 @@ export const Tournaments = () => {
                 style={{ alignItems: "flex-start" }}
               >
                 {selectedBracket.rounds.map((round, roundIndex) => (
-                  <div key={roundIndex} style={{ minWidth: "260px" }}>
-                    <div className="text-center fw-bold mb-3 bg-danger text-white py-2 rounded">
+                  <div key={roundIndex} style={{ minWidth: "280px" }}>
+                    <div className="text-center fw-bold mb-3 bg-dark text-white py-2 rounded">
                       {round.name}
                     </div>
 
                     <div className="d-flex flex-column gap-3">
                       {round.matches.map((match, matchIndex) => (
-                        <div
+                        <MatchCard
                           key={match.match_id || matchIndex}
-                          className="border rounded p-2 bg-light shadow-sm"
-                        >
-                          <div className="small text-muted mb-2">
-                            Partido {matchIndex + 1}
-                            {match.schedule && (
-                              <strong className="ms-1 text-body">
-                                · {match.schedule.court_name}, {match.schedule.start_time}
-                              </strong>
-                            )}
-                          </div>
-
-                          <div
-                            className={
-                              match.winner?.team_id === match.team_1?.team_id
-                                ? "border border-success rounded p-2 mb-2 bg-white"
-                                : "border rounded p-2 mb-2 bg-white"
-                            }
-                          >
-                            {match.team_1 ? (
-                              match.team_1.status === "bye" ? (
-                                <div className="text-muted">BYE</div>
-                              ) : (
-                                <>
-                                  <div>{match.team_1.player_1}</div>
-                                  <div>{match.team_1.player_2}</div>
-
-                                  {loggedUser?.role === "admin" &&
-                                    !match.winner &&
-                                    match.team_2 && (
-                                      <button
-                                        type="button"
-                                        className="btn btn-success btn-sm mt-2"
-                                        onClick={() =>
-                                          handleSetWinner(
-                                            match.match_id,
-                                            match.team_1.team_id
-                                          )
-                                        }
-                                      >
-                                        Gana esta pareja
-                                      </button>
-                                    )}
-
-                                  {match.winner?.team_id ===
-                                    match.team_1.team_id && (
-                                    <div className="badge bg-success mt-2">
-                                      Ganador
-                                    </div>
-                                  )}
-                                </>
-                              )
-                            ) : (
-                              <div className="text-muted">Pendiente</div>
-                            )}
-                          </div>
-
-                          <div
-                            className={
-                              match.winner?.team_id === match.team_2?.team_id
-                                ? "border border-success rounded p-2 bg-white"
-                                : "border rounded p-2 bg-white"
-                            }
-                          >
-                            {match.team_2 ? (
-                              match.team_2.status === "bye" ? (
-                                <div className="text-muted">BYE</div>
-                              ) : (
-                                <>
-                                  <div>{match.team_2.player_1}</div>
-                                  <div>{match.team_2.player_2}</div>
-
-                                  {loggedUser?.role === "admin" &&
-                                    !match.winner &&
-                                    match.team_1 && (
-                                      <button
-                                        type="button"
-                                        className="btn btn-success btn-sm mt-2"
-                                        onClick={() =>
-                                          handleSetWinner(
-                                            match.match_id,
-                                            match.team_2.team_id
-                                          )
-                                        }
-                                      >
-                                        Gana esta pareja
-                                      </button>
-                                    )}
-
-                                  {match.winner?.team_id ===
-                                    match.team_2.team_id && (
-                                    <div className="badge bg-success mt-2">
-                                      Ganador
-                                    </div>
-                                  )}
-                                </>
-                              )
-                            ) : (
-                              <div className="text-muted">Pendiente</div>
-                            )}
-                          </div>
-                        </div>
+                          match={match}
+                          number={matchIndex + 1}
+                          canEdit={
+                            loggedUser?.role === "admin" &&
+                            !selectedBracket.rounds[roundIndex + 1]?.matches[Math.floor(matchIndex / 2)]?.winner
+                          }
+                          onSave={handleSaveScore}
+                        />
                       ))}
                     </div>
                   </div>
@@ -1015,10 +1065,11 @@ export const Tournaments = () => {
               </div>
             )}
 
-            <div className="alert alert-info mt-4 mb-0">
-              Solo el admin puede introducir resultados. El cuadro queda
-              guardado y no cambia al volver a abrirlo.
-            </div>
+            <p className="text-muted small mt-3 mb-0">
+              Escribe los juegos de cada set y el ganador pasa solo a la siguiente ronda.
+              Cada partido cuenta en el ranking. Un resultado se puede corregir mientras
+              la siguiente ronda no se haya jugado.
+            </p>
           </div>
         </div>
       )}

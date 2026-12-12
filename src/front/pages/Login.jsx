@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { setSession } from "../session";
 import { useNavigate, Link } from "react-router-dom";
 
 export const Login = () => {
@@ -46,10 +47,9 @@ export const Login = () => {
         throw new Error(data.error || "Error al iniciar sesión");
       }
 
-      localStorage.setItem("token", data.token);
-      localStorage.setItem("user", JSON.stringify(data.user));
+      setSession(data.token, data.user);
 
-      navigate("/");
+      navigate(sessionStorage.getItem("pw_return_to") || "/");
     } catch (error) {
       console.error(error);
       setError(error.message || "No se pudo iniciar sesión");

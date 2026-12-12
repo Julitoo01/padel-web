@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { PageHeader } from "../components/PageHeader";
+import { api, getUser } from "../session";
 
 const pad = (n) => `${n}`.padStart(2, "0");
 
@@ -71,11 +72,7 @@ export const Courts = () => {
   const clubPhone = import.meta.env.VITE_CLUB_PHONE || "";
   const [error, setError] = useState("");
 
-  const getLoggedUser = () => {
-    const storedUser = localStorage.getItem("user");
-    return storedUser ? JSON.parse(storedUser) : null;
-  };
-  const loggedUser = getLoggedUser();
+  const loggedUser = getUser();
 
   useEffect(() => {
     const getCourts = async () => {
@@ -233,21 +230,15 @@ export const Courts = () => {
       setMessage("");
       setPaying(true);
 
-      const response = await fetch(`${backendUrl}/api/court-reservations`, {
+      const data = await api("/api/court-reservations", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          user_id: loggedUser.id,
+        body: {
           court_id: selection.court.id,
           date: selection.date,
           start_time: selection.start_time,
           end_time: selection.end_time,
-          price: Number(selection.price),
-        }),
+        },
       });
-
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "Error al crear la reserva");
 
       const checkoutUrl = data.checkout_url;
       if (!checkoutUrl) throw new Error("No se pudo iniciar el pago");

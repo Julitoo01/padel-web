@@ -8,6 +8,9 @@ from flask_admin.theme import Bootstrap4Theme
 
 
 def setup_admin(app):
+    # El panel /admin de Flask-Admin no tiene login: solo se activa en desarrollo
+    if os.getenv("FLASK_DEBUG") != "1" and os.getenv("ENABLE_FLASK_ADMIN") != "1":
+        return
     app.secret_key = os.environ.get('FLASK_APP_KEY', 'sample key')
     admin = Admin(app, name='4Geeks Admin', theme=Bootstrap4Theme(swatch='cerulean'))
 

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { clearSession, setSession } from "../session";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -120,7 +121,7 @@ export const Profile = () => {
 
         setProfile(data);
         // Mantiene el nombre del menú al día con lo que hay en el servidor
-        localStorage.setItem("user", JSON.stringify(data.user));
+        setSession(null, data.user);
       } catch (err) {
         console.error(err);
         setError("No se pudo cargar tu perfil. Inténtalo de nuevo en un momento.");
@@ -133,8 +134,7 @@ export const Profile = () => {
   }, [backendUrl, token]);
 
   const goToLogin = () => {
-    localStorage.removeItem("token");
-    localStorage.removeItem("user");
+    clearSession();
     navigate("/login");
   };
 

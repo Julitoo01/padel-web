@@ -17,10 +17,10 @@ services:
             value: src/app.py
           - key: FLASK_DEBUG # Imported from Heroku app
             value: 0
-          - key: FLASK_APP_KEY # Imported from Heroku app
-            value: "any key works"
+          - key: FLASK_APP_KEY # Firma las sesiones (JWT): Render genera una clave secreta
+            generateValue: true
           - key: PYTHON_VERSION
-            value: 3.10.6
+            value: 3.13.1
           - key: DATABASE_URL # Render PostgreSQL database
             fromDatabase:
                 name: postgresql-trapezoidal-42170

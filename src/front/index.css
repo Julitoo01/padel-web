@@ -728,3 +728,32 @@ h1, h2, h3, h4, h5, .display-1, .display-2, .display-3, .display-4, .pw-heading 
   .pw-avatar-lg { flex-basis: 60px; height: 60px; font-size: 1.25rem; }
   .pw-booking { gap: 0.75rem; padding: 0.85rem 1rem; }
 }
+
+/* Confirmación dentro de la tarjeta (sin ventanas emergentes del navegador) */
+.pw-confirm {
+  border: 1px solid var(--pw-border, #dfe3e8);
+  border-radius: 10px;
+  padding: 0.75rem;
+  background: #F7F8FA;
+}
+.pw-scroll-anchor { scroll-margin-top: 80px; }
+
+/* Cuadro de torneo: partido con marcador */
+.pw-match { border: 1px solid var(--pw-border); border-radius: 10px; background: #fff; padding: 0.6rem; }
+.pw-match-head { display: flex; justify-content: space-between; gap: 0.5rem; font-size: 0.78rem; color: var(--pw-muted); margin-bottom: 0.4rem; }
+.pw-match-head strong { color: var(--pw-dark, #0E1B2C); font-weight: 600; }
+.pw-match-team { display: flex; align-items: center; gap: 0.5rem; padding: 0.45rem 0.5rem; border-radius: 8px; }
+.pw-match-team + .pw-match-team { border-top: 1px solid #EEF0EC; }
+.pw-match-team.is-winner { background: #F1F8E4; font-weight: 600; }
+.pw-match-team.is-loser { color: var(--pw-muted); }
+.pw-match-names { display: flex; flex-direction: column; line-height: 1.25; font-size: 0.9rem; flex: 1; min-width: 0; }
+.pw-match-score { display: flex; gap: 0.25rem; }
+.pw-match-score span { width: 1.6rem; text-align: center; font-variant-numeric: tabular-nums; font-size: 0.95rem; color: var(--pw-muted); font-weight: 500; }
+.pw-match-score span.is-set-won { color: var(--pw-dark, #0E1B2C); font-weight: 700; }
+.pw-match-tag { font-size: 0.72rem; color: var(--pw-muted); }
+.pw-score-form { margin-top: 0.6rem; padding-top: 0.6rem; border-top: 1px dashed var(--pw-border); }
+.pw-score-grid { display: grid; grid-template-columns: 1fr repeat(3, 2.75rem); gap: 0.3rem; align-items: center; }
+.pw-score-row { display: contents; }
+.pw-score-label { font-size: 0.72rem; color: var(--pw-muted); text-align: center; }
+.pw-score-team { font-size: 0.8rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pw-score-grid input { text-align: center; padding-left: 0.2rem; padding-right: 0.2rem; font-variant-numeric: tabular-nums; }

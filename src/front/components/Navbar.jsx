@@ -1,5 +1,6 @@
-import { Link, NavLink, useNavigate } from "react-router-dom";
+import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import { useEffect, useState } from "react";
+import { clearSession, getUser, onSessionChange } from "../session";
 
 const navItems = [
   { to: "/courts", label: "Reservar pista" },
@@ -11,20 +12,21 @@ const navItems = [
 export const Navbar = () => {
   const navigate = useNavigate();
 
-  const [user, setUser] = useState(null);
+  const { pathname } = useLocation();
+  const [user, setUser] = useState(getUser);
 
+  // Se actualiza al entrar, salir o cambiar de página (antes hacía falta recargar)
+  useEffect(() => onSessionChange(() => setUser(getUser())), []);
   useEffect(() => {
-    const storedUser = localStorage.getItem("user");
-
-    if (storedUser) {
-      setUser(JSON.parse(storedUser));
+    setUser(getUser());
+    // Página a la que volver después de entrar o crear la cuenta
+    if (!["/login", "/register"].includes(pathname) && !pathname.startsWith("/payment")) {
+      sessionStorage.setItem("pw_return_to", pathname);
     }
-  }, []);
+  }, [pathname]);
 
   const handleLogout = () => {
-    localStorage.removeItem("token");
-    localStorage.removeItem("user");
-    setUser(null);
+    clearSession();
     navigate("/login");
   };
 

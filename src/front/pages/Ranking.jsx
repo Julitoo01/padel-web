@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { PageHeader } from "../components/PageHeader";
+import { api, getUser } from "../session";
 
 export const Ranking = () => {
   const [ranking, setRanking] = useState([]);
@@ -26,8 +27,8 @@ export const Ranking = () => {
 
   const backendUrl = import.meta.env.VITE_BACKEND_URL || "";
 
-  const storedUser = localStorage.getItem("user");
-  const loggedUser = storedUser ? JSON.parse(storedUser) : null;
+  const loggedUser = getUser();
+  const [confirmReset, setConfirmReset] = useState(false);
 
   const getRanking = async () => {
     try {
@@ -50,18 +51,12 @@ export const Ranking = () => {
     }
   };
 
+  // Lista de jugadores para el formulario de resultado (solo con sesión)
   const getUsers = async () => {
+    if (!getUser()) return;
     try {
       setUsersLoading(true);
-
-      const response = await fetch(`${backendUrl}/api/users`);
-
-      if (!response.ok) {
-        throw new Error("No se pudieron cargar los usuarios");
-      }
-
-      const data = await response.json();
-      setUsers(data);
+      setUsers(await api("/api/users"));
     } catch (error) {
       console.error(error);
       setError(error.message || "No se pudieron cargar los usuarios");
@@ -143,13 +138,9 @@ export const Ranking = () => {
       setError("");
       setMessage("");
 
-      const response = await fetch(`${backendUrl}/api/matches/result`, {
+      await api("/api/matches/result", {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          submitted_by: loggedUser.id,
+        body: {
           team1_drive_id: Number(matchForm.team1_drive_id),
           team1_left_id: Number(matchForm.team1_left_id),
           team2_drive_id: Number(matchForm.team2_drive_id),
@@ -162,14 +153,8 @@ export const Ranking = () => {
             matchForm.set3_team1 === "" ? null : Number(matchForm.set3_team1),
           set3_team2:
             matchForm.set3_team2 === "" ? null : Number(matchForm.set3_team2),
-        }),
+        },
       });
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data.error || "No se pudo subir el resultado");
-      }
 
       setMessage("Resultado subido correctamente");
       resetMatchForm();
@@ -192,33 +177,12 @@ export const Ranking = () => {
       return;
     }
 
-    const confirmReset = window.confirm(
-      "¿Seguro que quieres resetear todo el ranking? Se borrarán partidos, victorias, derrotas y puntos."
-    );
-
-    if (!confirmReset) {
-      return;
-    }
-
     try {
       setError("");
       setMessage("");
+      setConfirmReset(false);
 
-      const response = await fetch(`${backendUrl}/api/ranking/reset`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          admin_id: loggedUser.id,
-        }),
-      });
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data.error || "No se pudo resetear el ranking");
-      }
+      await api("/api/ranking/reset", { method: "POST", body: {} });
 
       setMessage("Ranking reseteado correctamente");
       getRanking();
@@ -266,7 +230,7 @@ export const Ranking = () => {
               </button>
             )}
             {loggedUser?.role === "admin" && (
-              <button className="btn pw-btn-ghost" onClick={handleResetRanking}>
+              <button className="btn pw-btn-ghost" onClick={() => setConfirmReset(true)}>
                 Resetear ranking
               </button>
             )}
@@ -279,6 +243,16 @@ export const Ranking = () => {
       {!loggedUser && (
         <div className="alert alert-warning">
           Inicia sesión para subir el resultado de un partido.
+        </div>
+      )}
+
+      {confirmReset && (
+        <div className="alert alert-warning d-flex flex-wrap align-items-center gap-2">
+          <span className="me-auto">
+            ¿Resetear el ranking? Se ponen a cero los partidos, victorias y derrotas de todos los jugadores.
+          </span>
+          <button className="btn btn-sm btn-danger" onClick={handleResetRanking}>Resetear</button>
+          <button className="btn btn-sm btn-outline-secondary" onClick={() => setConfirmReset(false)}>Cancelar</button>
         </div>
       )}
 

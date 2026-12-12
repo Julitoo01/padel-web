@@ -1,8 +1,15 @@
+import os
 import random
-from flask import Blueprint, request, jsonify
+from functools import wraps
+from flask import Blueprint, request, jsonify, g
 from datetime import datetime, time, timedelta
 from werkzeug.security import generate_password_hash, check_password_hash
-from flask_jwt_extended import create_access_token, jwt_required, get_jwt_identity
+from flask_jwt_extended import (
+    create_access_token,
+    get_jwt_identity,
+    jwt_required,
+    verify_jwt_in_request,
+)
 import stripe
 from sqlalchemy.orm.attributes import flag_modified
 
@@ -20,6 +27,59 @@ from api.models import (
 from api.payments import release_expired_holds, start_checkout, payments_available
 
 api = Blueprint("api", __name__)
+
+
+# -------------------------
+# SESIÓN Y PERMISOS
+# -------------------------
+# El usuario siempre sale del token (JWT), nunca de un id que mande el navegador.
+
+def session_user():
+    """Usuario activo del token, o None."""
+    try:
+        user = User.query.get(int(get_jwt_identity()))
+    except (TypeError, ValueError):
+        return None
+    if user is None or user.is_active is False:
+        return None
+    return user
+
+
+def login_required(fn):
+    @wraps(fn)
+    def wrapper(*args, **kwargs):
+        verify_jwt_in_request()
+        user = session_user()
+        if user is None:
+            return jsonify({"error": "Tu sesión ha caducado. Vuelve a iniciar sesión."}), 401
+        g.user = user
+        return fn(*args, **kwargs)
+    return wrapper
+
+
+def admin_required(fn):
+    @wraps(fn)
+    def wrapper(*args, **kwargs):
+        verify_jwt_in_request()
+        user = session_user()
+        if user is None:
+            return jsonify({"error": "Tu sesión ha caducado. Vuelve a iniciar sesión."}), 401
+        if user.role != "admin":
+            return jsonify({"error": "Solo para administradores del club"}), 403
+        g.user = user
+        return fn(*args, **kwargs)
+    return wrapper
+
+
+def admin_emails():
+    """Correos que son admin del club (variable ADMIN_EMAILS, separados por comas)."""
+    return {e.strip().lower() for e in (os.getenv("ADMIN_EMAILS") or "").split(",") if e.strip()}
+
+
+def apply_admin_emails(user):
+    if user.email and user.email.lower() in admin_emails() and user.role != "admin":
+        user.role = "admin"
+        db.session.commit()
 
 CLASS_PRICE = 360
 
@@ -71,70 +131,150 @@ def get_or_create_ranking(user_id):
 
 
 def build_tournament_teams(tournament_id):
-    registrations = TournamentRegistration.query.filter_by(
-        tournament_id=tournament_id
-    ).all()
+    """Parejas inscritas en el torneo, en orden de inscripción.
 
-    used_user_ids = set()
+    Se emparejan por partner_id. Las inscripciones antiguas (sin partner_id)
+    se emparejan por nombre y, si no, con la inscripción creada justo después,
+    que es como se guardan las dos de cada pareja.
+    """
+    registrations = (
+        TournamentRegistration.query.filter_by(tournament_id=tournament_id)
+        .order_by(TournamentRegistration.id)
+        .all()
+    )
+    users = {
+        u.id: u for u in User.query.filter(
+            User.id.in_([r.user_id for r in registrations] or [0])
+        ).all()
+    }
+    by_user = {r.user_id: r for r in registrations}
+
+    def display_name(user):
+        return user.name or user.email
+
+    used = set()
     teams = []
 
-    for registration in registrations:
-        if registration.user_id in used_user_ids:
+    for index, registration in enumerate(registrations):
+        if registration.user_id in used or registration.user_id not in users:
             continue
 
-        player_1 = User.query.get(registration.user_id)
+        partner = None
+        if registration.partner_id and registration.partner_id in by_user:
+            partner = by_user[registration.partner_id]
+        else:
+            player_name = display_name(users[registration.user_id])
+            for other in registrations:
+                if other.user_id in used or other.user_id == registration.user_id:
+                    continue
+                other_user = users.get(other.user_id)
+                if other_user and registration.partner_name == display_name(other_user) \
+                        and other.partner_name == player_name:
+                    partner = other
+                    break
+            if partner is None and index + 1 < len(registrations):
+                following = registrations[index + 1]
+                if following.user_id not in used and following.partner_id in (None, registration.user_id):
+                    partner = following
 
-        if not player_1:
+        if partner is None or partner.user_id in used or partner.user_id not in users:
             continue
 
-        player_1_name = player_1.name or player_1.email
-        partner_registration = None
+        player_1 = users[registration.user_id]
+        player_2 = users[partner.user_id]
+        player_1_name = display_name(player_1)
+        player_2_name = display_name(player_2)
 
-        for possible_partner in registrations:
-            if possible_partner.user_id == registration.user_id:
-                continue
-
-            if possible_partner.user_id in used_user_ids:
-                continue
-
-            possible_partner_user = User.query.get(possible_partner.user_id)
-
-            if not possible_partner_user:
-                continue
-
-            possible_partner_name = (
-                possible_partner_user.name or possible_partner_user.email
-            )
-
-            if (
-                registration.partner_name == possible_partner_name
-                and possible_partner.partner_name == player_1_name
-            ):
-                partner_registration = possible_partner
-                break
-
-        if partner_registration:
-            player_2 = User.query.get(partner_registration.user_id)
-
-            if not player_2:
-                continue
-
-            player_2_name = player_2.name or player_2.email
-
-            teams.append({
-                "team_id": f"{player_1.id}-{player_2.id}",
-                "player_1_id": player_1.id,
-                "player_1": player_1_name,
-                "player_2_id": player_2.id,
-                "player_2": player_2_name,
-                "label": f"{player_1_name} / {player_2_name}",
-                "status": registration.status,
-            })
-
-            used_user_ids.add(player_1.id)
-            used_user_ids.add(player_2.id)
+        teams.append({
+            "team_id": f"{player_1.id}-{player_2.id}",
+            "player_1_id": player_1.id,
+            "player_1": player_1_name,
+            "player_2_id": player_2.id,
+            "player_2": player_2_name,
+            "label": f"{player_1_name} / {player_2_name}",
+            "status": registration.status,
+        })
+        used.add(player_1.id)
+        used.add(player_2.id)
 
     return teams
+
+
+def seeded_tournament_bracket(teams):
+    """Cuadro con cabezas de serie por nivel y ranking (el mismo que usa el panel del club)."""
+    from api.tournament_planner import level_value, seeded_bracket
+
+    players = {pid for team in teams for pid in (team["player_1_id"], team["player_2_id"])}
+    levels = {u.id: level_value(u.level) for u in User.query.filter(User.id.in_(players)).all()}
+    points = {
+        r.user_id: (r.wins or 0) * 3 + (r.matches_played or 0)
+        for r in Ranking.query.filter(Ranking.user_id.in_(players)).all()
+    }
+    return seeded_bracket(teams, levels, points)
+
+
+def team_player_ids(team):
+    team = team or {}
+    return [pid for pid in (team.get("player_1_id"), team.get("player_2_id")) if pid]
+
+
+def check_set(games_1, games_2, number):
+    """Error si el set no es posible. Un set acaba 6-0 … 6-4, 7-5 o 7-6; el tercero
+    también puede ser un súper tie-break (10-8, 12-10…)."""
+    high, low = max(games_1, games_2), min(games_1, games_2)
+    normal_set = (high == 6 and low <= 4) or (high == 7 and low in (5, 6))
+    super_tiebreak = number == 3 and high >= 10 and high - low >= 2 and (high == 10 or high - low == 2)
+    if low < 0 or not (normal_set or super_tiebreak):
+        return f"El set {number} no es válido ({games_1}-{games_2}). Un set acaba 6-4, 7-5 o 7-6."
+    return None
+
+
+def winner_from_sets(raw_sets):
+    """[[6, 4], [3, 6], [10, 8]] (juegos de la pareja 1 y de la 2) -> (1 o 2, sets limpios, error)."""
+    try:
+        sets = [
+            [int(a), int(b)] for a, b in (raw_sets or [])
+            if not (a in (None, "") and b in (None, ""))
+        ]
+    except (TypeError, ValueError):
+        return None, None, "Escribe los juegos de cada set con números"
+
+    if len(sets) < 2:
+        return None, None, "Escribe al menos los dos primeros sets"
+    if len(sets) > 3:
+        return None, None, "Un partido tiene como mucho 3 sets"
+
+    won = [0, 0]
+    for number, (a, b) in enumerate(sets, start=1):
+        error = check_set(a, b, number)
+        if error:
+            return None, None, error
+        if number == 3 and won[0] != won[1]:
+            return None, None, "Sobra el tercer set: el partido ya estaba decidido"
+        won[0 if a > b else 1] += 1
+
+    if won[0] == won[1]:
+        return None, None, "Cada pareja ha ganado un set: falta el tercero"
+    return (1 if won[0] > won[1] else 2), sets, None
+
+
+def apply_match_to_ranking(winner, loser, sign):
+    """Suma (sign=1) o resta (sign=-1) un partido de torneo al ranking de los 4 jugadores."""
+    for user_id in team_player_ids(winner):
+        entry = get_or_create_ranking(user_id)
+        entry.matches_played = max((entry.matches_played or 0) + sign, 0)
+        entry.wins = max((entry.wins or 0) + sign, 0)
+    for user_id in team_player_ids(loser):
+        entry = get_or_create_ranking(user_id)
+        entry.matches_played = max((entry.matches_played or 0) + sign, 0)
+        entry.losses = max((entry.losses or 0) + sign, 0)
+
+
+def free_tournament_courts(tournament):
+    for reservation_id in (tournament.bracket or {}).get("reservation_ids") or []:
+        reservation = CourtReservation.query.get(reservation_id)
+        if reservation is not None and reservation.status == "tournament":
+            db.session.delete(reservation)
 
 
 def next_power_of_two(number):
@@ -281,22 +421,23 @@ def register():
     if not data:
         return jsonify({"error": "Missing JSON body"}), 400
 
-    email = data.get("email")
-    password = data.get("password")
-    name = data.get("name")
+    email = (data.get("email") or "").strip().lower()
+    password = data.get("password") or ""
+    name = (data.get("name") or "").strip() or None
     level = data.get("level")
-    role = data.get("role", "player")
+    # Nadie se da de alta como admin desde la web (ver ADMIN_EMAILS)
+    role = "player"
 
-    if not email:
-        return jsonify({"error": "Email is required"}), 400
+    if not email or "@" not in email:
+        return jsonify({"error": "Escribe un email válido"}), 400
 
-    if not password:
-        return jsonify({"error": "Password is required"}), 400
+    if len(password) < 6:
+        return jsonify({"error": "La contraseña debe tener al menos 6 caracteres"}), 400
 
-    existing_user = User.query.filter_by(email=email).first()
+    existing_user = User.query.filter(db.func.lower(User.email) == email).first()
 
     if existing_user:
-        return jsonify({"error": "User already exists"}), 400
+        return jsonify({"error": "Ya hay una cuenta con ese email"}), 400
 
     hashed_password = generate_password_hash(password)
 
@@ -322,6 +463,7 @@ def register():
 
     db.session.add(ranking_player)
     db.session.commit()
+    apply_admin_emails(user)
 
     access_token = create_access_token(identity=str(user.id))
 
@@ -339,8 +481,8 @@ def login():
     if not data:
         return jsonify({"error": "Missing JSON body"}), 400
 
-    email = data.get("email")
-    password = data.get("password")
+    email = (data.get("email") or "").strip().lower()
+    password = data.get("password") or ""
 
     if not email:
         return jsonify({"error": "Email is required"}), 400
@@ -348,13 +490,15 @@ def login():
     if not password:
         return jsonify({"error": "Password is required"}), 400
 
-    user = User.query.filter_by(email=email).first()
+    user = User.query.filter(db.func.lower(User.email) == email).first()
 
-    if user is None:
-        return jsonify({"error": "Invalid email or password"}), 401
+    if user is None or not check_password_hash(user.password, password):
+        return jsonify({"error": "Email o contraseña incorrectos"}), 401
 
-    if not check_password_hash(user.password, password):
-        return jsonify({"error": "Invalid email or password"}), 401
+    if user.is_active is False:
+        return jsonify({"error": "Esta cuenta está desactivada. Llama al club."}), 403
+
+    apply_admin_emails(user)
 
     access_token = create_access_token(identity=str(user.id))
 
@@ -452,9 +596,16 @@ def get_my_profile():
 
 
 @api.route("/users", methods=["GET"])
+@login_required
 def get_users():
-    users = User.query.all()
-    return jsonify([user.serialize() for user in users]), 200
+    """Lista de jugadores para elegir pareja. Los emails solo los ve un admin."""
+    users = User.query.filter(User.is_active.isnot(False)).order_by(User.name).all()
+    if g.user.role == "admin":
+        return jsonify([user.serialize() for user in users]), 200
+    return jsonify([
+        {"id": u.id, "name": u.name or u.email.split("@")[0], "level": u.level, "role": u.role}
+        for u in users
+    ]), 200
 
 
 def current_user_from_token():
@@ -490,6 +641,7 @@ def get_user(user_id):
 
 
 @api.route("/users", methods=["POST"])
+@admin_required
 def create_user():
     data = request.get_json()
 
@@ -553,7 +705,11 @@ def update_user(user_id):
     if not data:
         return jsonify({"error": "Missing JSON body"}), 400
 
-    user.email = data.get("email", user.email)
+    new_email = (data.get("email") or user.email).strip().lower()
+    if new_email != (user.email or "").lower():
+        if User.query.filter(db.func.lower(User.email) == new_email, User.id != user.id).first():
+            return jsonify({"error": "Ya hay una cuenta con ese email"}), 400
+    user.email = new_email
 
     if data.get("password"):
         user.password = generate_password_hash(data.get("password"))
@@ -733,6 +889,7 @@ def get_court_availability(court_id):
 
 
 @api.route("/courts", methods=["POST"])
+@admin_required
 def create_court():
     data = request.get_json()
 
@@ -756,6 +913,7 @@ def create_court():
 
 
 @api.route("/courts/<int:court_id>", methods=["PUT"])
+@admin_required
 def update_court(court_id):
     court = Court.query.get(court_id)
 
@@ -778,6 +936,7 @@ def update_court(court_id):
 
 
 @api.route("/courts/<int:court_id>", methods=["DELETE"])
+@admin_required
 def delete_court(court_id):
     court = Court.query.get(court_id)
 
@@ -795,12 +954,14 @@ def delete_court(court_id):
 # -------------------------
 
 @api.route("/court-reservations", methods=["GET"])
+@admin_required
 def get_court_reservations():
     reservations = CourtReservation.query.all()
     return jsonify([reservation.serialize() for reservation in reservations]), 200
 
 
 @api.route("/court-reservations", methods=["POST"])
+@login_required
 def create_court_reservation():
     # La reserva queda pendiente hasta que se paga (ver api/payments.py)
     release_expired_holds()
@@ -813,16 +974,13 @@ def create_court_reservation():
     if not data:
         return jsonify({"error": "Missing JSON body"}), 400
 
-    required_fields = ["user_id", "court_id", "date", "start_time", "end_time"]
+    required_fields = ["court_id", "date", "start_time", "end_time"]
 
     for field in required_fields:
         if not data.get(field):
             return jsonify({"error": f"{field} is required"}), 400
 
-    user = User.query.get(data.get("user_id"))
-
-    if user is None:
-        return jsonify({"error": "User not found"}), 404
+    user = g.user
 
     court = Court.query.get(data.get("court_id"))
 
@@ -842,7 +1000,10 @@ def create_court_reservation():
     if end_time <= start_time:
         reservation_end_datetime = reservation_end_datetime + timedelta(days=1)
 
-    if reservation_start_datetime < datetime.now():
+    # Hora de A Coruña (el servidor puede estar en UTC)
+    from api.club import club_now
+
+    if reservation_start_datetime < club_now():
         return jsonify({
             "error": "No se pueden reservar pistas en fechas u horas pasadas"
         }), 400
@@ -914,7 +1075,7 @@ def create_court_reservation():
 
     # El precio se calcula en el servidor, nunca se acepta el que manda el navegador
     reservation = CourtReservation(
-        user_id=data.get("user_id"),
+        user_id=user.id,
         court_id=data.get("court_id"),
         date=reservation_date,
         start_time=start_time,
@@ -932,11 +1093,18 @@ def create_court_reservation():
 
 
 @api.route("/court-reservations/<int:reservation_id>", methods=["DELETE"])
+@login_required
 def delete_court_reservation(reservation_id):
     reservation = CourtReservation.query.get(reservation_id)
 
     if reservation is None:
         return jsonify({"error": "Reservation not found"}), 404
+
+    if g.user.role != "admin" and reservation.user_id != g.user.id:
+        return jsonify({"error": "No puedes borrar una reserva de otra persona"}), 403
+
+    if g.user.role != "admin" and reservation.status == "confirmed":
+        return jsonify({"error": "Para anular una reserva pagada, llama al club"}), 400
 
     db.session.delete(reservation)
     db.session.commit()
@@ -1045,6 +1213,7 @@ def get_coach_availability(coach_id):
 
 
 @api.route("/coaches", methods=["POST"])
+@admin_required
 def create_coach():
     data = request.get_json()
 
@@ -1070,6 +1239,7 @@ def create_coach():
 
 
 @api.route("/coaches/<int:coach_id>", methods=["PUT"])
+@admin_required
 def update_coach(coach_id):
     coach = Coach.query.get(coach_id)
 
@@ -1094,6 +1264,7 @@ def update_coach(coach_id):
 
 
 @api.route("/coaches/<int:coach_id>", methods=["DELETE"])
+@admin_required
 def delete_coach(coach_id):
     coach = Coach.query.get(coach_id)
 
@@ -1111,12 +1282,14 @@ def delete_coach(coach_id):
 # -------------------------
 
 @api.route("/class-reservations", methods=["GET"])
+@admin_required
 def get_class_reservations():
     reservations = ClassReservation.query.all()
     return jsonify([reservation.serialize() for reservation in reservations]), 200
 
 
 @api.route("/class-reservations", methods=["POST"])
+@login_required
 def create_class_reservation():
     data = request.get_json()
 
@@ -1124,7 +1297,6 @@ def create_class_reservation():
         return jsonify({"error": "Missing JSON body"}), 400
 
     required_fields = [
-        "user_id",
         "coach_id",
         "date",
         "start_time",
@@ -1136,10 +1308,7 @@ def create_class_reservation():
         if not data.get(field):
             return jsonify({"error": f"{field} is required"}), 400
 
-    user = User.query.get(data.get("user_id"))
-
-    if user is None:
-        return jsonify({"error": "User not found"}), 404
+    user = g.user
 
     coach = Coach.query.get(data.get("coach_id"))
 
@@ -1179,7 +1348,7 @@ def create_class_reservation():
             }), 400
 
     reservation = ClassReservation(
-        user_id=data.get("user_id"),
+        user_id=user.id,
         coach_id=data.get("coach_id"),
         date=class_date,
         start_time=start_time,
@@ -1197,11 +1366,15 @@ def create_class_reservation():
 
 
 @api.route("/class-reservations/<int:reservation_id>", methods=["DELETE"])
+@login_required
 def delete_class_reservation(reservation_id):
     reservation = ClassReservation.query.get(reservation_id)
 
     if reservation is None:
         return jsonify({"error": "Class reservation not found"}), 404
+
+    if g.user.role != "admin" and reservation.user_id != g.user.id:
+        return jsonify({"error": "No puedes borrar una reserva de otra persona"}), 403
 
     db.session.delete(reservation)
     db.session.commit()
@@ -1230,26 +1403,12 @@ def get_tournament(tournament_id):
 
 
 @api.route("/tournaments", methods=["POST"])
+@admin_required
 def create_tournament():
     data = request.get_json()
 
     if not data:
         return jsonify({"error": "Missing JSON body"}), 400
-
-    admin_id = data.get("admin_id")
-
-    if not admin_id:
-        return jsonify({"error": "admin_id is required"}), 400
-
-    admin_user = User.query.get(admin_id)
-
-    if admin_user is None:
-        return jsonify({"error": "Admin user not found"}), 404
-
-    if admin_user.role != "admin":
-        return jsonify({
-            "error": "Solo el admin puede crear torneos"
-        }), 403
 
     required_fields = ["name", "date", "max_players"]
 
@@ -1280,6 +1439,7 @@ def create_tournament():
 
 
 @api.route("/tournaments/<int:tournament_id>", methods=["PUT"])
+@admin_required
 def update_tournament(tournament_id):
     tournament = Tournament.query.get(tournament_id)
 
@@ -1290,21 +1450,6 @@ def update_tournament(tournament_id):
 
     if not data:
         return jsonify({"error": "Missing JSON body"}), 400
-
-    admin_id = data.get("admin_id")
-
-    if not admin_id:
-        return jsonify({"error": "admin_id is required"}), 400
-
-    admin_user = User.query.get(admin_id)
-
-    if admin_user is None:
-        return jsonify({"error": "Admin user not found"}), 404
-
-    if admin_user.role != "admin":
-        return jsonify({
-            "error": "Solo el admin puede editar torneos"
-        }), 403
 
     if tournament.status == "closed":
         return jsonify({
@@ -1318,7 +1463,17 @@ def update_tournament(tournament_id):
 
     tournament.category = data.get("category", tournament.category)
     tournament.level = data.get("level", tournament.level)
-    tournament.max_players = data.get("max_players", tournament.max_players)
+
+    try:
+        max_players = int(data.get("max_players", tournament.max_players))
+    except (TypeError, ValueError):
+        return jsonify({"error": "Número de plazas no válido"}), 400
+    registered = len(tournament.registrations or [])
+    if max_players < max(registered, 4):
+        return jsonify({
+            "error": f"Las plazas no pueden ser menos de {max(registered, 4)} (ya hay {registered} inscritos)"
+        }), 400
+    tournament.max_players = max_players
     tournament.price = data.get("price", tournament.price)
     tournament.status = "open"
     tournament.description = data.get("description", tournament.description)
@@ -1332,6 +1487,7 @@ def update_tournament(tournament_id):
 
 
 @api.route("/tournaments/<int:tournament_id>/close", methods=["PUT"])
+@admin_required
 def close_tournament(tournament_id):
     tournament = Tournament.query.get(tournament_id)
 
@@ -1352,19 +1508,92 @@ def close_tournament(tournament_id):
             "error": "No hay suficientes parejas para cerrar el torneo y generar el cuadro"
         }), 400
 
-    bracket = generate_bracket(teams)
+    bracket = seeded_tournament_bracket(teams)
 
     tournament.status = "closed"
     tournament.bracket = bracket
     tournament.bracket_generated_at = datetime.now()
+    flag_modified(tournament, "bracket")
 
     db.session.commit()
 
     return jsonify({
-        "message": "Tournament closed and bracket generated successfully",
+        "message": "Inscripciones cerradas. Cuadro generado.",
         "tournament": tournament.serialize(),
         "bracket": tournament.bracket,
     }), 200
+
+
+def bracket_has_results(bracket):
+    for round_data in (bracket or {}).get("rounds", []):
+        for match in round_data.get("matches", []):
+            team_1, team_2 = match.get("team_1") or {}, match.get("team_2") or {}
+            if match.get("winner") and team_1 and team_2 and "bye" not in (team_1.get("status"), team_2.get("status")):
+                return True
+    return False
+
+
+@api.route("/tournaments/<int:tournament_id>/reopen", methods=["PUT"])
+@admin_required
+def reopen_tournament(tournament_id):
+    """Vuelve a abrir las inscripciones (solo si el cuadro aún no tiene resultados)."""
+    tournament = Tournament.query.get(tournament_id)
+
+    if tournament is None:
+        return jsonify({"error": "Tournament not found"}), 404
+
+    if bracket_has_results(tournament.bracket):
+        return jsonify({"error": "El cuadro ya tiene resultados; no se pueden reabrir las inscripciones"}), 409
+
+    free_tournament_courts(tournament)
+    tournament.status = "open"
+    tournament.bracket = None
+    tournament.bracket_generated_at = None
+    db.session.commit()
+
+    return jsonify({
+        "message": "Inscripciones abiertas de nuevo",
+        "tournament": tournament.serialize(),
+    }), 200
+
+
+@api.route("/tournaments/<int:tournament_id>/join", methods=["DELETE"])
+@login_required
+def leave_tournament(tournament_id):
+    """Borra la inscripción de la pareja (el propio jugador o el admin, con inscripciones abiertas)."""
+    tournament = Tournament.query.get(tournament_id)
+
+    if tournament is None:
+        return jsonify({"error": "Tournament not found"}), 404
+
+    if tournament.status != "open":
+        return jsonify({"error": "Las inscripciones ya están cerradas. Llama al club."}), 400
+
+    user_id = g.user.id
+    data = request.get_json(silent=True) or {}
+    if g.user.role == "admin" and data.get("user_id"):
+        user_id = int(data.get("user_id"))
+
+    registration = TournamentRegistration.query.filter_by(
+        tournament_id=tournament_id, user_id=user_id
+    ).first()
+
+    if registration is None:
+        return jsonify({"error": "No estás inscrito en este torneo"}), 404
+
+    team = next(
+        (t for t in build_tournament_teams(tournament_id) if user_id in (t["player_1_id"], t["player_2_id"])),
+        None,
+    )
+    pair_ids = [team["player_1_id"], team["player_2_id"]] if team else [user_id]
+    for reg in TournamentRegistration.query.filter(
+        TournamentRegistration.tournament_id == tournament_id,
+        TournamentRegistration.user_id.in_(pair_ids),
+    ).all():
+        db.session.delete(reg)
+    db.session.commit()
+
+    return jsonify({"message": "Inscripción anulada", "tournament": tournament.serialize()}), 200
 
 
 @api.route("/tournaments/<int:tournament_id>/bracket", methods=["GET"])
@@ -1387,7 +1616,7 @@ def get_tournament_bracket(tournament_id):
                 "error": "No hay suficientes parejas para generar el cuadro"
             }), 400
 
-        tournament.bracket = generate_bracket(teams)
+        tournament.bracket = seeded_tournament_bracket(teams)
         tournament.bracket_generated_at = datetime.now()
         db.session.commit()
 
@@ -1403,6 +1632,7 @@ def get_tournament_bracket(tournament_id):
 
 
 @api.route("/tournaments/<int:tournament_id>/bracket/matches/<match_id>/winner", methods=["PUT"])
+@admin_required
 def update_bracket_match_winner(tournament_id, match_id):
     data = request.get_json()
 
@@ -1410,23 +1640,16 @@ def update_bracket_match_winner(tournament_id, match_id):
         return jsonify({"error": "Missing JSON body"}), 400
 
     winner_team_id = data.get("winner_team_id")
-    admin_id = data.get("admin_id")
+    sets = None
 
-    if not winner_team_id:
-        return jsonify({"error": "winner_team_id is required"}), 400
-
-    if not admin_id:
-        return jsonify({"error": "admin_id is required"}), 400
-
-    admin_user = User.query.get(admin_id)
-
-    if admin_user is None:
-        return jsonify({"error": "Admin user not found"}), 404
-
-    if admin_user.role != "admin":
-        return jsonify({
-            "error": "Solo el admin puede introducir resultados del torneo"
-        }), 403
+    if data.get("sets") is not None:
+        # Con el marcador, el ganador lo calcula el servidor
+        side, sets, score_error = winner_from_sets(data.get("sets"))
+        if score_error:
+            return jsonify({"error": score_error}), 400
+        winner_team_id = side
+    elif not winner_team_id:
+        return jsonify({"error": "Escribe el resultado del partido"}), 400
 
     tournament = Tournament.query.get(tournament_id)
 
@@ -1467,27 +1690,59 @@ def update_bracket_match_winner(tournament_id, match_id):
 
     valid_winner = None
 
+    if sets is not None:
+        # El marcador va siempre de la pareja de arriba (team_1) a la de abajo (team_2)
+        winner_team_id = ((team_1 if winner_team_id == 1 else team_2) or {}).get("team_id")
+
     if team_1 and team_1.get("team_id") == winner_team_id:
         valid_winner = team_1
 
     if team_2 and team_2.get("team_id") == winner_team_id:
         valid_winner = team_2
 
-    if valid_winner is None:
+    if valid_winner is None or valid_winner.get("status") == "bye":
         return jsonify({
-            "error": "winner_team_id no pertenece a este partido"
+            "error": "Esa pareja no juega este partido"
         }), 400
 
-    current_match["winner"] = valid_winner
+    if not team_1 or not team_2 or "bye" in (team_1.get("status"), team_2.get("status")):
+        return jsonify({"error": "Este partido todavía no tiene las dos parejas"}), 400
 
     is_final_round = current_round_index == len(rounds) - 1
+    next_match = None
 
     if not is_final_round:
-        next_round_index = current_round_index + 1
-        next_match_index = current_match_index // 2
+        next_match = rounds[current_round_index + 1]["matches"][current_match_index // 2]
+        if next_match.get("winner"):
+            return jsonify({
+                "error": "La siguiente ronda ya tiene resultado. Corrige primero ese partido."
+            }), 409
 
-        next_match = rounds[next_round_index]["matches"][next_match_index]
+    previous_winner = current_match.get("winner")
+    if previous_winner and previous_winner.get("team_id") == valid_winner.get("team_id"):
+        # Mismo ganador: solo cambia el marcador
+        current_match["score"] = sets
+        tournament.bracket = bracket
+        flag_modified(tournament, "bracket")
+        db.session.commit()
+        return jsonify({
+            "message": "Resultado guardado",
+            "tournament": tournament.serialize(),
+            "bracket": tournament.bracket,
+        }), 200
 
+    # Cada partido de torneo cuenta en el ranking; si se corrige, se deshace el anterior
+    if previous_winner and current_match.get("ranked"):
+        previous_loser = team_2 if previous_winner.get("team_id") == team_1.get("team_id") else team_1
+        apply_match_to_ranking(previous_winner, previous_loser, -1)
+
+    loser = team_2 if valid_winner is team_1 else team_1
+    apply_match_to_ranking(valid_winner, loser, 1)
+    current_match["winner"] = valid_winner
+    current_match["score"] = sets
+    current_match["ranked"] = True
+
+    if next_match is not None:
         if current_match_index % 2 == 0:
             next_match["team_1"] = valid_winner
         else:
@@ -1500,34 +1755,21 @@ def update_bracket_match_winner(tournament_id, match_id):
     db.session.commit()
 
     return jsonify({
-        "message": "Resultado actualizado correctamente",
+        "message": "Resultado guardado",
         "tournament": tournament.serialize(),
         "bracket": tournament.bracket,
     }), 200
 
 @api.route("/tournaments/<int:tournament_id>", methods=["DELETE"])
+@admin_required
 def delete_tournament(tournament_id):
     tournament = Tournament.query.get(tournament_id)
 
     if tournament is None:
         return jsonify({"error": "Tournament not found"}), 404
 
-    data = request.get_json() or {}
-
-    admin_id = data.get("admin_id")
-
-    if not admin_id:
-        return jsonify({"error": "admin_id is required"}), 400
-
-    admin_user = User.query.get(admin_id)
-
-    if admin_user is None:
-        return jsonify({"error": "Admin user not found"}), 404
-
-    if admin_user.role != "admin":
-        return jsonify({
-            "error": "Solo el admin puede eliminar torneos"
-        }), 403
+    # Libera las pistas que el cuadro tenía bloqueadas
+    free_tournament_courts(tournament)
 
     db.session.delete(tournament)
     db.session.commit()
@@ -1536,20 +1778,21 @@ def delete_tournament(tournament_id):
 
 
 @api.route("/tournaments/<int:tournament_id>/join", methods=["POST"])
+@login_required
 def join_tournament(tournament_id):
-    data = request.get_json()
-
-    if not data:
-        return jsonify({"error": "Missing JSON body"}), 400
-
-    if not data.get("user_id"):
-        return jsonify({"error": "user_id is required"}), 400
+    data = request.get_json(silent=True) or {}
 
     if not data.get("partner_id"):
-        return jsonify({"error": "partner_id is required"}), 400
+        return jsonify({"error": "Elige a tu pareja"}), 400
 
-    user_id = int(data.get("user_id"))
-    partner_id = int(data.get("partner_id"))
+    # Un jugador se inscribe a sí mismo; el admin puede inscribir a cualquier pareja
+    try:
+        user_id = g.user.id
+        if g.user.role == "admin" and data.get("user_id"):
+            user_id = int(data.get("user_id"))
+        partner_id = int(data.get("partner_id"))
+    except (TypeError, ValueError):
+        return jsonify({"error": "Pareja no válida"}), 400
 
     if user_id == partner_id:
         return jsonify({
@@ -1562,7 +1805,7 @@ def join_tournament(tournament_id):
         return jsonify({"error": "Tournament not found"}), 404
 
     if tournament.status != "open":
-        return jsonify({"error": "Tournament is not open"}), 400
+        return jsonify({"error": "Las inscripciones de este torneo están cerradas"}), 400
 
     user = User.query.get(user_id)
 
@@ -1571,8 +1814,8 @@ def join_tournament(tournament_id):
 
     partner = User.query.get(partner_id)
 
-    if partner is None:
-        return jsonify({"error": "Partner user not found"}), 404
+    if partner is None or partner.is_active is False:
+        return jsonify({"error": "Esa pareja no tiene cuenta activa en el club"}), 404
 
     current_registered = len(tournament.registrations)
 
@@ -1604,6 +1847,7 @@ def join_tournament(tournament_id):
     user_registration = TournamentRegistration(
         tournament_id=tournament_id,
         user_id=user_id,
+        partner_id=partner_id,
         partner_name=partner.name or partner.email,
         status="registered",
     )
@@ -1611,6 +1855,7 @@ def join_tournament(tournament_id):
     partner_registration = TournamentRegistration(
         tournament_id=tournament_id,
         user_id=partner_id,
+        partner_id=user_id,
         partner_name=user.name or user.email,
         status="registered",
     )
@@ -1690,6 +1935,7 @@ def get_ranking():
 
 
 @api.route("/ranking", methods=["POST"])
+@admin_required
 def create_ranking_player():
     data = request.get_json()
 
@@ -1724,6 +1970,7 @@ def create_ranking_player():
 
 
 @api.route("/ranking/sync", methods=["POST"])
+@admin_required
 def sync_ranking():
     users = User.query.all()
     created = 0
@@ -1752,26 +1999,12 @@ def sync_ranking():
 
 
 @api.route("/ranking/reset", methods=["POST"])
+@admin_required
 def reset_ranking():
     data = request.get_json()
 
     if not data:
         return jsonify({"error": "Missing JSON body"}), 400
-
-    admin_id = data.get("admin_id")
-
-    if not admin_id:
-        return jsonify({"error": "admin_id is required"}), 400
-
-    admin_user = User.query.get(admin_id)
-
-    if admin_user is None:
-        return jsonify({"error": "Admin user not found"}), 404
-
-    if admin_user.role != "admin":
-        return jsonify({
-            "error": "Solo el admin puede resetear el ranking"
-        }), 403
 
     ranking_players = Ranking.query.all()
 
@@ -1789,6 +2022,7 @@ def reset_ranking():
 
 
 @api.route("/ranking/<int:ranking_id>", methods=["PUT"])
+@admin_required
 def update_ranking_player(ranking_id):
     ranking_player = Ranking.query.get(ranking_id)
 
@@ -1814,6 +2048,7 @@ def update_ranking_player(ranking_id):
 
 
 @api.route("/ranking/<int:ranking_id>", methods=["DELETE"])
+@admin_required
 def delete_ranking_player(ranking_id):
     ranking_player = Ranking.query.get(ranking_id)
 
@@ -1834,6 +2069,7 @@ def delete_ranking_player(ranking_id):
 # -------------------------
 
 @api.route("/matches/result", methods=["POST"])
+@login_required
 def upload_match_result():
     data = request.get_json()
 
@@ -1841,7 +2077,6 @@ def upload_match_result():
         return jsonify({"error": "Missing JSON body"}), 400
 
     required_fields = [
-        "submitted_by",
         "team1_drive_id",
         "team1_left_id",
         "team2_drive_id",
@@ -1856,12 +2091,25 @@ def upload_match_result():
         if data.get(field) is None or data.get(field) == "":
             return jsonify({"error": f"{field} is required"}), 400
 
-    submitted_by = int(data.get("submitted_by"))
+    submitted_by = g.user.id
 
-    team1_drive_id = int(data.get("team1_drive_id"))
-    team1_left_id = int(data.get("team1_left_id"))
-    team2_drive_id = int(data.get("team2_drive_id"))
-    team2_left_id = int(data.get("team2_left_id"))
+    try:
+        team1_drive_id = int(data.get("team1_drive_id"))
+        team1_left_id = int(data.get("team1_left_id"))
+        team2_drive_id = int(data.get("team2_drive_id"))
+        team2_left_id = int(data.get("team2_left_id"))
+        games = [
+            int(data.get(key)) for key in ("set1_team1", "set1_team2", "set2_team1", "set2_team2")
+        ]
+        if data.get("set3_team1") not in (None, "") or data.get("set3_team2") not in (None, ""):
+            games += [int(data.get("set3_team1")), int(data.get("set3_team2"))]
+    except (TypeError, ValueError):
+        return jsonify({"error": "Revisa los jugadores y los juegos de cada set"}), 400
+
+    for index in range(0, len(games), 2):
+        set_error = check_set(games[index], games[index + 1], index // 2 + 1)
+        if set_error:
+            return jsonify({"error": set_error}), 400
 
     player_ids = [
         team1_drive_id,
@@ -1870,7 +2118,7 @@ def upload_match_result():
         team2_left_id,
     ]
 
-    if submitted_by not in player_ids:
+    if submitted_by not in player_ids and g.user.role != "admin":
         return jsonify({
             "error": "Solo un jugador del partido puede subir el resultado"
         }), 403
