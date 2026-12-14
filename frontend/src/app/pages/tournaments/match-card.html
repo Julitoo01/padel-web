@@ -1,0 +1,83 @@
+<div class="pw-match">
+  <div class="pw-match-head">
+    <span>Partido {{ number() }}</span>
+    @if (match().schedule; as schedule) {
+      <strong>{{ schedule.court_name }} · {{ schedule.start_time }}</strong>
+    }
+  </div>
+
+  @for (team of [match().team_1, match().team_2]; track $index; let side = $index) {
+    <div class="pw-match-team" [class.is-winner]="isWinner(team)" [class.is-loser]="match().winner && !isWinner(team) && playable()">
+      <div class="pw-match-names">
+        @if (!team) {
+          <span class="text-muted">Por decidir</span>
+        } @else if (team.status === 'bye') {
+          <span class="text-muted">Sin rival</span>
+        } @else {
+          <span>{{ team.player_1 }}</span>
+          <span>{{ team.player_2 }}</span>
+        }
+      </div>
+      @if (score().length > 0) {
+        <div class="pw-match-score" aria-label="Juegos por set">
+          @for (pair of score(); track $index) {
+            <span [class.is-set-won]="pair[side] > pair[1 - side]">{{ pair[side] }}</span>
+          }
+        </div>
+      }
+      @if (isWinner(team) && !score().length && hasBye()) {
+        <span class="pw-match-tag">Pasa directa</span>
+      }
+    </div>
+  }
+
+  @if (editing()) {
+    <form class="pw-score-form" (submit)="save($event)">
+      <div class="pw-score-grid" role="group" aria-label="Juegos de cada set">
+        <span></span>
+        @for (n of [1, 2, 3]; track n) {
+          <span class="pw-score-label">Set {{ n }}</span>
+        }
+        @for (team of sides(); track $index; let side = $index) {
+          <div class="pw-score-row">
+            <span class="pw-score-team">{{ shortNames(team) }}</span>
+            @for (pair of sets(); track $index; let i = $index) {
+              <input
+                class="form-control form-control-sm"
+                inputmode="numeric"
+                [attr.aria-label]="'Set ' + (i + 1) + ', ' + (side === 0 ? 'pareja de arriba' : 'pareja de abajo')"
+                [placeholder]="i === 2 && !needsThird() ? '–' : ''"
+                [value]="pair[side]"
+                (input)="change(i, $any(side), $any($event.target).value)"
+              />
+            }
+          </div>
+        }
+      </div>
+      <p class="small mb-2 mt-2">
+        @if (preview(); as winner) {
+          Gana <strong>{{ sides()[winner - 1].label }}</strong>
+        } @else if (needsThird()) {
+          Un set cada pareja: escribe el tercero (puede ser súper tie-break, 10-8).
+        } @else {
+          Escribe los juegos de cada set, por ejemplo 6-4 y 7-5.
+        }
+      </p>
+      @if (error()) {
+        <div class="alert alert-danger py-1 px-2 small mb-2">{{ error() }}</div>
+      }
+      <div class="d-flex gap-2">
+        <button type="submit" class="btn btn-dark btn-sm flex-grow-1" [disabled]="saving() || !preview()">
+          {{ saving() ? 'Guardando…' : 'Guardar resultado' }}
+        </button>
+        <button type="button" class="btn btn-outline-secondary btn-sm" (click)="editing.set(false)" [disabled]="saving()">
+          Cancelar
+        </button>
+      </div>
+    </form>
+  } @else if (canEdit() && playable()) {
+    <button type="button" class="btn btn-sm w-100 mt-2" [class]="match().winner ? 'btn-outline-secondary' : 'btn-success'" (click)="open()">
+      {{ match().winner ? 'Corregir resultado' : 'Poner resultado' }}
+    </button>
+  }
+</div>

@@ -11,8 +11,8 @@ services:
       plan: free # optional; defaults to starter
       numInstances: 1
       envVars:
-          - key: VITE_BASENAME # Imported from Heroku app
-            value: /
+          - key: NODE_VERSION # Angular 22 necesita Node 22.22+ o 24.15+
+            value: 24.15.0
           - key: FLASK_APP # Imported from Heroku app
             value: src/app.py
           - key: FLASK_DEBUG # Imported from Heroku app

@@ -1,0 +1,145 @@
+<div>
+  <div class="pw-toolbar">
+    <div class="pw-toolbar-group">
+      <div class="pw-duration" role="group" aria-label="Periodo">
+        <button type="button" [class.is-active]="!month()" [attr.aria-pressed]="!month()" (click)="choosePeriod('week')">Semanal</button>
+        <button type="button" [class.is-active]="month()" [attr.aria-pressed]="month()" (click)="choosePeriod('month')">Mensual</button>
+      </div>
+      <div class="pw-stepper">
+        <button type="button" class="btn btn-sm btn-outline-secondary" (click)="move(-1)" [attr.aria-label]="month() ? 'Mes anterior' : 'Semana anterior'">‹</button>
+        <div class="pw-stepper-label">
+          @let d = data();
+          <strong>{{ d ? (month() ? capital(d.label) : 'Semana ' + d.label) : '…' }}</strong>
+          @if (d?.in_progress) {
+            <span>En curso: {{ d!.days_counted }} días, comparados con los mismos del periodo anterior</span>
+          }
+        </div>
+        <button type="button" class="btn btn-sm btn-outline-secondary" [disabled]="start() >= current()" (click)="move(1)"
+          [attr.aria-label]="month() ? 'Mes siguiente' : 'Semana siguiente'">›</button>
+      </div>
+    </div>
+    <button type="button" class="btn pw-btn-accent" (click)="download()" [disabled]="downloading() || !data()">
+      {{ downloading() ? 'Generando PDF…' : 'Descargar PDF' }}
+    </button>
+  </div>
+
+  @if (error()) {
+    <div class="alert alert-warning">{{ error() }}</div>
+  }
+  @if (!data() && !error()) {
+    <p class="text-muted">Cargando…</p>
+  }
+
+  @if (data(); as data) {
+    @let t = data.totals;
+    @let weak = data.weakest_band;
+    @let worst = data.weakest_slots[0];
+    <div class="pw-report-hero">
+      <section class="pw-report-card is-revenue">
+        <span class="pw-report-eyebrow">Has generado</span>
+        <span class="pw-report-big">{{ euros(t.revenue) }}</span>
+        <app-delta [value]="revenueDelta()" />
+        <dl class="pw-report-stats">
+          <div><dt>Reservas</dt><dd>{{ t.bookings }}</dd></div>
+          <div><dt>Ticket medio</dt><dd>{{ euros(t.average_ticket) }}</dd></div>
+          <div><dt>Ocupación</dt><dd>{{ pct(t.occupancy) }}</dd></div>
+        </dl>
+      </section>
+      <section class="pw-report-card is-weak">
+        <span class="pw-report-eyebrow">Franja más débil</span>
+        @if (weak && t.bookings > 0) {
+          <span class="pw-report-big">{{ weak.label }}</span>
+          <span class="pw-report-line">{{ pct(weak.occupancy) }} de ocupación · {{ euros(weak.revenue) }} generados</span>
+          <dl class="pw-report-stats">
+            <div><dt>Horas libres</dt><dd>{{ hours(weak.free_hours) }}</dd></div>
+            <div><dt>Podrías ganar</dt><dd>hasta {{ euros(weak.potential) }}</dd></div>
+          </dl>
+          @if (worst) {
+            <p class="pw-report-worst">
+              Peor momento: <strong>{{ month() ? 'los ' + worst.day : 'el ' + worst.day }} de {{ worst.from }} a {{ worst.to }}</strong>
+              ({{ pct(worst.occupancy) }})
+            </p>
+          }
+        } @else {
+          <span class="pw-report-big">Sin datos</span>
+        }
+      </section>
+    </div>
+
+    <div class="row g-4 mt-1">
+      <div class="col-lg-7">
+        <section class="pw-panel h-100">
+          <header class="pw-panel-head">
+            <h2>Ingresos por día</h2>
+            <p>{{ month() ? 'Reservas pagadas de cada día del mes.' : 'Reservas pagadas, esta semana frente a la anterior.' }}</p>
+          </header>
+          @if (data.by_day.length) {
+            <app-revenue-chart [days]="data.by_day" [previous]="data.previous_by_day || []" [month]="month()" />
+          } @else {
+            <p class="mb-0">Este periodo todavía no ha empezado.</p>
+          }
+        </section>
+      </div>
+      <div class="col-lg-5">
+        <section class="pw-panel h-100">
+          <header class="pw-panel-head">
+            <h2>Momentos más flojos</h2>
+            <p>{{ month() ? 'Día de la semana y franja con menos reservas en el mes.' : 'Día y franja con menos reservas de la semana.' }}</p>
+          </header>
+          <ol class="pw-worst">
+            @for (s of data.weakest_slots; track s.weekday + '-' + s.from) {
+              <li>
+                <div>
+                  <strong>{{ capital(s.day) }}, {{ s.from }}–{{ s.to }}</strong>
+                  <span>{{ s.promo }}</span>
+                </div>
+                <em>{{ pct(s.occupancy) }}</em>
+              </li>
+            }
+          </ol>
+        </section>
+      </div>
+    </div>
+
+    <section class="pw-panel mt-4">
+      <header class="pw-panel-head">
+        <h2>Franjas horarias</h2>
+        <p>De la más débil a la más fuerte. "Podrías ganar" son las horas libres a {{ euros(data.price_per_hour) }} la hora: el máximo si se llenaran.</p>
+      </header>
+      <div class="table-responsive">
+        <table class="table pw-table mb-0">
+          <thead>
+            <tr>
+              <th>Franja</th>
+              <th>Ocupación</th>
+              <th class="text-end">Generado</th>
+              <th class="text-end d-none d-sm-table-cell">Horas libres</th>
+              <th class="text-end d-none d-sm-table-cell">Podrías ganar</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (b of bands(); track b.label) {
+              <tr [class.is-weak]="weak && b.label === weak.label">
+                <td>{{ b.label }}</td>
+                <td>
+                  <span class="pw-band-occ">
+                    <span class="pw-meter d-none d-sm-inline-block" aria-hidden="true">
+                      <span [style.width.%]="Math.max(3, Math.round((b.occupancy ?? 0) * 100))"></span>
+                    </span>
+                    {{ pct(b.occupancy) }}
+                  </span>
+                </td>
+                <td class="text-end">{{ euros(b.revenue) }}</td>
+                <td class="text-end d-none d-sm-table-cell">{{ hours(b.free_hours) }}</td>
+                <td class="text-end text-muted d-none d-sm-table-cell">{{ euros(b.potential) }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+      <p class="pw-panel-note">
+        El PDF añade el mapa de ocupación por día y franja y el detalle {{ month() ? 'por día de la semana' : 'de cada día' }}.
+      </p>
+    </section>
+  }
+</div>
