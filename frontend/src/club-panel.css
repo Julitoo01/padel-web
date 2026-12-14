@@ -152,10 +152,10 @@
 .pw-delta.is-down { color: #B4232A; }
 
 .pw-chart-bar.is-prev { fill: #B8C1CC; }
-.pw-legend { display: flex; gap: 1.25rem; font-size: 0.8rem; margin-top: 0.5rem; }
-.pw-legend span { display: inline-flex; align-items: center; gap: 0.4rem; }
-.pw-legend i { width: 10px; height: 10px; border-radius: 3px; background: #1D5C9E; }
-.pw-legend i.is-prev { background: #B8C1CC; }
+.pw-chart .pw-legend { display: flex; gap: 1.25rem; font-size: 0.8rem; margin-top: 0.5rem; }
+.pw-chart .pw-legend span { display: inline-flex; align-items: center; gap: 0.4rem; }
+.pw-chart .pw-legend i { width: 10px; height: 10px; border-radius: 3px; background: #1D5C9E; }
+.pw-chart .pw-legend i.is-prev { background: #B8C1CC; }
 
 .pw-facts { list-style: none; margin: 0; padding: 0; }
 .pw-facts li { display: flex; justify-content: space-between; gap: 1rem; padding: 0.6rem 0; border-top: 1px solid var(--pw-border); font-size: 0.9rem; }
