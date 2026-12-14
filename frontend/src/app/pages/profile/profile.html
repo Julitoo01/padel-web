@@ -1,0 +1,157 @@
+@if (sessionExpired()) {
+  <div class="container my-5" style="max-width: 560px">
+    <div class="card shadow-sm">
+      <div class="card-body p-4 text-center">
+        <h1 class="h3 fw-bold mb-2">Mi perfil</h1>
+        <p class="text-muted mb-4">Tu sesión ha caducado. Vuelve a entrar para ver tu perfil.</p>
+        <button type="button" class="btn btn-success" (click)="goToLogin()">Iniciar sesión</button>
+      </div>
+    </div>
+  </div>
+} @else if (loading()) {
+  <div class="container my-5 text-center text-muted">
+    <div class="spinner-border spinner-border-sm me-2" role="status"></div>
+    Cargando tu perfil…
+  </div>
+} @else if (error() || !profile() || !view()) {
+  <div class="container my-5">
+    <div class="alert alert-danger">{{ error() || 'No se pudo cargar tu perfil.' }}</div>
+  </div>
+} @else {
+  @let p = profile()!;
+  @let v = view()!;
+  @let user = p.user;
+  @let ranking = p.ranking;
+
+  <section class="pw-profile-hero">
+    <div class="container d-flex flex-wrap align-items-center gap-4">
+      <div class="pw-avatar pw-avatar-lg pw-avatar-accent" aria-hidden="true">{{ initials() }}</div>
+      <div class="flex-grow-1">
+        <div class="pw-eyebrow">Mi perfil</div>
+        <h1 class="pw-profile-name">{{ user.name || user.email }}</h1>
+        <div class="pw-profile-meta">
+          <span>{{ user.email }}</span>
+          <span>Nivel {{ user.level || 'sin indicar' }}</span>
+          <span>{{ roleLabel() }}</span>
+        </div>
+      </div>
+      <a class="btn btn-success" routerLink="/courts">Reservar pista</a>
+    </div>
+  </section>
+
+  <div class="container pw-profile-body">
+    <div class="pw-kpis">
+      <div class="pw-kpi">
+        <div class="pw-kpi-label">Ranking</div>
+        <div class="pw-kpi-value">{{ ranking?.position ? ranking!.position + 'º' : '—' }}</div>
+        <div class="pw-kpi-hint">{{ v.rankingHint }}</div>
+      </div>
+      <div class="pw-kpi">
+        <div class="pw-kpi-label">Partidos</div>
+        <div class="pw-kpi-value">{{ ranking?.matches_played ?? 0 }}</div>
+        <div class="pw-kpi-hint">{{ ranking ? ranking.wins + ' V · ' + ranking.losses + ' D' : '—' }}</div>
+      </div>
+      <div class="pw-kpi">
+        <div class="pw-kpi-label">Victorias</div>
+        <div class="pw-kpi-value">{{ ranking?.win_ratio ?? 0 }}%</div>
+        <div class="pw-progress mt-2" aria-hidden="true"><span [style.width.%]="ranking?.win_ratio ?? 0"></span></div>
+      </div>
+      <div class="pw-kpi">
+        <div class="pw-kpi-label">Próximas reservas</div>
+        <div class="pw-kpi-value">{{ v.upcoming.length }}</div>
+        <div class="pw-kpi-hint">
+          {{ v.pendingCount > 0 ? v.pendingCount + (v.pendingCount === 1 ? ' pendiente' : ' pendientes') + ' de pago' : 'Todas pagadas' }}
+        </div>
+      </div>
+    </div>
+
+    <div class="row g-4">
+      <div class="col-lg-8">
+        <div class="pw-block-head">
+          <h2>Próximas reservas</h2>
+          <a routerLink="/courts">Reservar pista</a>
+        </div>
+        <div class="card shadow-sm">
+          @if (v.upcoming.length === 0) {
+            <div class="card-body text-muted">No tienes reservas próximas.</div>
+          } @else {
+            <ul class="list-group list-group-flush">
+              @for (item of v.upcoming; track item.id) {
+                <li class="list-group-item pw-booking">
+                  <div class="pw-datetile" aria-hidden="true">
+                    <span>{{ item.dayShort }}</span>
+                    <strong>{{ item.dayNumber }}</strong>
+                    <span>{{ item.monthShort }}</span>
+                  </div>
+                  <div class="flex-grow-1 min-w-0">
+                    <div class="fw-semibold text-truncate">{{ item.title }}</div>
+                    <div class="text-muted small">{{ item.start_time }}–{{ item.end_time }} · {{ item.duration }}</div>
+                    @if (item.status === 'pending_payment' && item.holdUntil) {
+                      <div class="pw-hold">Pagar antes de las {{ item.holdUntil }}</div>
+                    }
+                  </div>
+                  <div class="text-end flex-shrink-0">
+                    <div class="fw-semibold mb-1">{{ item.price | euros }}</div>
+                    @switch (item.status) {
+                      @case ('pending_payment') {
+                        <span class="pw-status pw-status-last">Pendiente de pago</span>
+                      }
+                      @case ('confirmed') {
+                        <span class="pw-status pw-status-open">Confirmada</span>
+                      }
+                      @default {
+                        <span class="pw-status pw-status-closed">{{ item.status }}</span>
+                      }
+                    }
+                  </div>
+                </li>
+              }
+            </ul>
+          }
+
+          @if (v.past.length > 0) {
+            <div class="card-footer bg-transparent">
+              <button type="button" class="btn btn-link btn-sm px-0" (click)="showPast.set(!showPast())">
+                {{ showPast() ? 'Ocultar historial' : 'Historial (' + v.past.length + ')' }}
+              </button>
+              @if (showPast()) {
+                <ul class="list-unstyled mb-1 small">
+                  @for (item of v.past.slice(0, 20); track item.id) {
+                    <li class="d-flex justify-content-between gap-3 py-1 text-muted">
+                      <span>{{ item.longDay }} · {{ item.start_time }} · {{ item.title }}</span>
+                      <span>{{ item.price | euros }}</span>
+                    </li>
+                  }
+                </ul>
+              }
+            </div>
+          }
+        </div>
+      </div>
+
+      <div class="col-lg-4">
+        <div class="pw-block-head">
+          <h2>Torneos</h2>
+          <a routerLink="/tournaments">Ver todos</a>
+        </div>
+        <div class="card shadow-sm">
+          @if (v.tournaments.length === 0) {
+            <div class="card-body text-muted">No estás inscrito en ningún torneo.</div>
+          } @else {
+            <ul class="list-group list-group-flush">
+              @for (t of v.tournaments; track t.registration_id) {
+                <li class="list-group-item py-3" [class.text-muted]="t.isPast">
+                  <div class="d-flex justify-content-between align-items-start gap-2 mb-1">
+                    <div class="fw-semibold">{{ t.name }}</div>
+                    <span class="pw-status" [class]="'pw-status ' + t.statusClass">{{ t.statusLabel }}</span>
+                  </div>
+                  <div class="text-muted small">{{ t.details }}</div>
+                </li>
+              }
+            </ul>
+          }
+        </div>
+      </div>
+    </div>
+  </div>
+}
