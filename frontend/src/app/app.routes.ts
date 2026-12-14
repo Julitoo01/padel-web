@@ -11,6 +11,7 @@ export const routes: Routes = [
   { path: 'tournaments', loadComponent: () => import('./pages/tournaments/tournaments').then((m) => m.Tournaments), title: 'Torneos · PadelWeb' },
   { path: 'ranking', loadComponent: () => import('./pages/ranking/ranking').then((m) => m.Ranking), title: 'Ranking · PadelWeb' },
   { path: 'perfil', canActivate: [authGuard], loadComponent: () => import('./pages/profile/profile').then((m) => m.Profile), title: 'Mi perfil · PadelWeb' },
+  { path: 'club', canActivate: [adminGuard], loadComponent: () => import('./pages/club/club-panel').then((m) => m.ClubPanel), title: 'Panel del club · PadelWeb' },
   { path: 'login', loadComponent: () => import('./pages/auth/login').then((m) => m.Login), title: 'Entrar · PadelWeb' },
   { path: 'register', loadComponent: () => import('./pages/auth/register').then((m) => m.Register), title: 'Crear cuenta · PadelWeb' },
   { path: 'payment-success', loadComponent: () => import('./pages/payments/payment-success').then((m) => m.PaymentSuccess) },

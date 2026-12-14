@@ -1,0 +1,130 @@
+@if (tournaments().length === 0) {
+  <p class="mb-0">No hay torneos próximos. <a routerLink="/tournaments">Crear uno</a>.</p>
+} @else {
+  <div class="pw-planner">
+    <div class="pw-planner-form">
+      <label class="form-label small mb-1" for="planner-tournament">Torneo</label>
+      <select id="planner-tournament" class="form-select form-select-sm" (change)="update({ id: +$any($event.target).value })">
+        @for (t of tournaments(); track t.id) {
+          <option [value]="t.id" [selected]="t.id === form().id">
+            {{ t.name }} · {{ t.date | dayLabel: { weekday: 'short', day: 'numeric', month: 'short' } }}
+          </option>
+        }
+      </select>
+
+      <div class="pw-planner-row">
+        <div>
+          <label class="form-label small mb-1" for="planner-start">Empieza a las</label>
+          <select id="planner-start" class="form-select form-select-sm" (change)="update({ start_time: $any($event.target).value })">
+            @for (t of startTimes; track t) {
+              <option [value]="t" [selected]="t === form().start_time">{{ t }}</option>
+            }
+          </select>
+        </div>
+        <div>
+          <span class="form-label small mb-1 d-block">Partidos de</span>
+          <div class="pw-duration" role="group" aria-label="Duración de cada partido">
+            @for (m of [60, 90]; track m) {
+              <button type="button" [class.is-active]="form().match_minutes === m" [attr.aria-pressed]="form().match_minutes === m"
+                (click)="update({ match_minutes: m })">{{ m === 60 ? '1 hora' : '1h 30min' }}</button>
+            }
+          </div>
+        </div>
+        <div>
+          <span class="form-label small mb-1 d-block">Descanso entre rondas</span>
+          <div class="pw-duration" role="group" aria-label="Descanso entre rondas">
+            @for (m of [0, 30, 60]; track m) {
+              <button type="button" [class.is-active]="form().rest_minutes === m" [attr.aria-pressed]="form().rest_minutes === m"
+                (click)="update({ rest_minutes: m })">{{ m === 0 ? 'Sin descanso' : m + ' min' }}</button>
+            }
+          </div>
+        </div>
+      </div>
+
+      <span class="form-label small mb-1 d-block">Pistas para el torneo</span>
+      <div class="pw-planner-courts">
+        @for (c of courts(); track c.id) {
+          <label [class.is-on]="form().court_ids.includes(c.id)">
+            <input type="checkbox" [checked]="form().court_ids.includes(c.id)" (change)="toggleCourt(c.id)" />
+            {{ c.name }}
+          </label>
+        }
+      </div>
+
+      <button type="button" class="btn pw-btn-accent mt-3" [disabled]="!form().id || form().court_ids.length === 0 || busy() !== ''" (click)="request(false)">
+        {{ busy() === 'plan' ? 'Calculando…' : 'Proponer cuadro y horarios' }}
+      </button>
+    </div>
+
+    @if (error()) {
+      <div class="alert alert-warning mt-3 mb-0">{{ error() }}</div>
+    }
+
+    @if (plan(); as plan) {
+      <div class="pw-planner-result">
+        <div class="row g-4">
+          <div class="col-lg-4">
+            <h3 class="h6">Cabezas de serie</h3>
+            <p class="text-muted small">
+              Ordenadas por nivel y, a igual nivel, por ranking. Las mejores no se cruzan hasta el final{{
+                plan.bracket.bracket_size > plan.bracket.total_teams ? ' y pasan directas si faltan parejas' : '' }}.
+            </p>
+            <ol class="pw-seeds">
+              @for (s of plan.bracket.seeds; track s.team_id) {
+                <li>
+                  <span>{{ s.label }}</span>
+                  <small class="text-muted">{{ levelText(s.level) }}</small>
+                </li>
+              }
+            </ol>
+          </div>
+          <div class="col-lg-8">
+            <h3 class="h6">Horario</h3>
+            <p class="text-muted small">
+              {{ tournament()?.name }}: de {{ plan.bracket.settings.start_time }} a {{ plan.bracket.schedule_end || '—' }}, partidos de
+              {{ plan.bracket.settings.match_minutes === 60 ? '1 hora' : '1h 30min' }}. Se evitan las pistas ya reservadas.
+            </p>
+            @if (plan.warnings.length > 0) {
+              <div class="alert alert-warning small">
+                @for (w of plan.warnings; track w) {
+                  <div>{{ w }}</div>
+                }
+                <div class="mt-1">Prueba a empezar antes, usar más pistas o partidos más cortos.</div>
+              </div>
+            }
+            <div class="pw-schedule">
+              @for (round of schedule(); track round.name) {
+                <div class="pw-schedule-round">
+                  <div class="pw-schedule-title">{{ round.name }}</div>
+                  @for (m of round.matches; track m.id) {
+                    <div class="pw-schedule-match">
+                      <div class="pw-schedule-when">
+                        <strong>{{ m.start }}</strong>
+                        <span>{{ m.court }}</span>
+                      </div>
+                      <div class="pw-schedule-teams">
+                        <span>{{ m.team1 }}</span>
+                        <span class="text-muted">contra</span>
+                        <span>{{ m.team2 }}</span>
+                      </div>
+                    </div>
+                  }
+                </div>
+              }
+            </div>
+            <div class="d-flex flex-wrap align-items-center gap-2 mt-3">
+              @if (saved()) {
+                <span class="pw-planner-saved">Guardado. Las pistas quedan bloqueadas en la parrilla y el cuadro se ve en Torneos.</span>
+              } @else {
+                <button type="button" class="btn btn-dark" [disabled]="busy() !== '' || plan.warnings.length > 0" (click)="request(true)">
+                  {{ busy() === 'save' ? 'Guardando…' : 'Guardar cuadro y reservar pistas' }}
+                </button>
+                <small class="text-muted">Cierra la inscripción. Puedes rehacerlo mientras no haya resultados.</small>
+              }
+            </div>
+          </div>
+        </div>
+      </div>
+    }
+  </div>
+}
