@@ -79,17 +79,31 @@ def sitemap():
     if ENV == "development":
         return generate_sitemap(app)
 
-    return send_from_directory(static_file_dir, "index.html")
+    response = send_from_directory(static_file_dir, "index.html")
+    response.cache_control.no_cache = True
+    return response
 
 
 # Any other endpoint will try to serve it like a static file
 @app.route("/<path:path>", methods=["GET"])
 def serve_any_other_file(path):
+    # Una ruta de la API que no existe responde en JSON, no con la web
+    if path == "api" or path.startswith("api/"):
+        return jsonify({"error": "No existe esa dirección de la API"}), 404
+
     if not os.path.isfile(os.path.join(static_file_dir, path)):
+        # Rutas de la web (/courts, /perfil, una página que no existe...):
+        # React decide qué mostrar, incluida la página 404
         path = "index.html"
 
     response = send_from_directory(static_file_dir, path)
-    response.cache_control.max_age = 0
+    if path.startswith("assets/"):
+        # Los archivos de assets/ llevan un hash en el nombre: se pueden guardar un año
+        response.cache_control.public = True
+        response.cache_control.max_age = 31536000
+        response.cache_control.immutable = True
+    else:
+        response.cache_control.no_cache = True
 
     return response
 

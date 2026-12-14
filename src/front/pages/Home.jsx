@@ -1,5 +1,6 @@
 import { Link } from "react-router-dom";
 import { clubGallery } from "../clubGallery";
+import { usePageTitle } from "../hooks/usePageTitle";
 
 const CourtArt = () => (
   <svg className="pw-photo-art" viewBox="0 0 200 100" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
@@ -27,6 +28,7 @@ const sections = [
 ];
 
 export const Home = () => {
+  usePageTitle();
   return (
     <div>
       <section className="pw-hero">

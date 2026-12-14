@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { PageHeader } from "../components/PageHeader";
 import { api, getUser } from "../session";
+import { EmptyState, ErrorState, Loading } from "../components/Status";
+import { usePageTitle } from "../hooks/usePageTitle";
 
 const pad = (n) => `${n}`.padStart(2, "0");
 
@@ -53,6 +55,7 @@ const shortCourtName = (name = "") => {
 };
 
 export const Courts = () => {
+  usePageTitle("Reservar pista");
   const navigate = useNavigate();
   const backendUrl = import.meta.env.VITE_BACKEND_URL || "";
 
@@ -74,40 +77,40 @@ export const Courts = () => {
 
   const loggedUser = getUser();
 
+  // "courts" = no cargan las pistas; "grid" = no carga la disponibilidad
+  const [loadError, setLoadError] = useState(null);
+
+  const getCourts = async () => {
+    try {
+      setLoading(true);
+      setLoadError(null);
+      const data = await api("/api/courts", { auth: false });
+      setCourts(data.filter((court) => court.is_active !== false));
+    } catch (err) {
+      setLoadError({ type: "courts", message: err.message });
+    } finally {
+      setLoading(false);
+    }
+  };
+
   useEffect(() => {
-    const getCourts = async () => {
-      try {
-        const response = await fetch(`${backendUrl}/api/courts`);
-        if (!response.ok) throw new Error();
-        const data = await response.json();
-        setCourts(data.filter((court) => court.is_active !== false));
-      } catch (err) {
-        console.error(err);
-        setError("No se pudieron cargar las pistas");
-      } finally {
-        setLoading(false);
-      }
-    };
     getCourts();
-  }, [backendUrl]);
+  }, []);
 
   const loadWeek = async () => {
     if (courts.length === 0) return;
     try {
       setGridLoading(true);
+      setLoadError(null);
       const results = await Promise.all(
-        courts.map(async (court) => {
-          const response = await fetch(
-            `${backendUrl}/api/courts/${court.id}/availability?date=${weekStart}`
-          );
-          if (!response.ok) throw new Error();
-          return [court.id, await response.json()];
-        })
+        courts.map(async (court) => [
+          court.id,
+          await api(`/api/courts/${court.id}/availability?date=${weekStart}`, { auth: false }),
+        ])
       );
       setAvailability(Object.fromEntries(results));
     } catch (err) {
-      console.error(err);
-      setError("No se pudo cargar la disponibilidad");
+      setLoadError({ type: "grid", message: err.message });
     } finally {
       setGridLoading(false);
     }
@@ -277,13 +280,24 @@ export const Courts = () => {
       <div className="container pw-page-body">
 
       {!loggedUser && (
-        <div className="alert alert-warning">Inicia sesión para reservar una pista.</div>
+        <div className="alert alert-info pw-alert-soft">
+          Puedes ver qué pistas quedan libres sin cuenta. Para reservar,{" "}
+          <Link to="/login">entra</Link> o <Link to="/register">crea una cuenta</Link>.
+        </div>
       )}
       {message && <div className="alert alert-success">{message}</div>}
-      {error && <div className="alert alert-danger">{error}</div>}
-      {loading && <p className="text-muted">Cargando pistas...</p>}
-      {!loading && courts.length === 0 && !error && (
-        <div className="alert alert-warning">Todavía no hay pistas creadas.</div>
+      {error && <div className="alert alert-danger" role="alert">{error}</div>}
+      {loadError && (
+        <ErrorState
+          message={loadError.message}
+          onRetry={loadError.type === "courts" ? getCourts : loadWeek}
+        />
+      )}
+      {loading && <Loading text="Cargando pistas…" />}
+      {!loading && !loadError && courts.length === 0 && (
+        <EmptyState icon="fa-table-cells-large" title="Aún no hay pistas disponibles para reservar online">
+          {clubPhone ? `Para reservar, llama al club: ${clubPhone}.` : "Para reservar, llama al club."}
+        </EmptyState>
       )}
 
       {courts.length > 0 && (
@@ -347,9 +361,9 @@ export const Courts = () => {
             </div>
 
             {gridLoading && times.length === 0 ? (
-              <p className="text-muted">Cargando disponibilidad...</p>
-            ) : times.length === 0 ? (
-              <p className="text-muted">No hay horarios para este día.</p>
+              <Loading text="Cargando horarios…" />
+            ) : loadError?.type === "grid" && times.length === 0 ? null : times.length === 0 ? (
+              <p className="text-muted mb-0">No hay horarios para este día.</p>
             ) : (
               <div className="pw-grid-wrap">
                 <table className="pw-grid">
@@ -432,7 +446,11 @@ export const Courts = () => {
             )
           ) : (
             <button className="btn btn-success" type="submit" disabled={paying || paymentsEnabled === null}>
-              {paying ? "Abriendo el pago…" : `Pagar y reservar · ${formatPrice(selection.price)}`}
+              {paying
+                ? "Abriendo el pago…"
+                : loggedUser
+                  ? `Pagar y reservar · ${formatPrice(selection.price)}`
+                  : `Entrar para reservar · ${formatPrice(selection.price)}`}
             </button>
           )}
         </form>

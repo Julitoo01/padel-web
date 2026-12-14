@@ -16,7 +16,7 @@ def seed_courts():
     for number in range(1, DEFAULT_COURTS + 1):
         db.session.add(Court(
             name=f"Pista {number}",
-            court_type="Indoor · cristal",
+            court_type="Cristal cubierta",
             price_per_hour=DEFAULT_PRICE_PER_HOUR,
             is_active=True,
         ))

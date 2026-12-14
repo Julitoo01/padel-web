@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
+import { usePageTitle } from "../hooks/usePageTitle";
 
 const formatEuros = (value) =>
   new Intl.NumberFormat("es-ES", { style: "currency", currency: "EUR", minimumFractionDigits: 0, maximumFractionDigits: 2 }).format(Number(value || 0));
 
 // Vuelta desde el pago: la reserva solo queda confirmada si el servidor comprueba el pago
 export const PaymentSuccess = () => {
+  usePageTitle("Pago de la reserva");
   const [searchParams] = useSearchParams();
   const [state, setState] = useState({ status: "loading" });
   const backendUrl = import.meta.env.VITE_BACKEND_URL || "";

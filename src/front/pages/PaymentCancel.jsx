@@ -1,8 +1,10 @@
 import { useEffect, useRef } from "react";
 import { Link, useSearchParams } from "react-router-dom";
+import { usePageTitle } from "../hooks/usePageTitle";
 
 // El jugador ha salido del pago sin pagar: se libera la pista que tenía guardada
 export const PaymentCancel = () => {
+  usePageTitle("Pago cancelado");
   const [searchParams] = useSearchParams();
   const backendUrl = import.meta.env.VITE_BACKEND_URL || "";
   const done = useRef(false);

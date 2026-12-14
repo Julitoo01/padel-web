@@ -1,26 +1,20 @@
 import { useState } from "react";
-import { setSession } from "../session";
 import { useNavigate, Link } from "react-router-dom";
+import { api, setSession } from "../session";
+import { usePageTitle } from "../hooks/usePageTitle";
+import { PasswordInput } from "../components/PasswordInput";
 
 export const Login = () => {
+  usePageTitle("Entrar");
   const navigate = useNavigate();
-  const backendUrl = import.meta.env.VITE_BACKEND_URL || "";
 
-  const [formData, setFormData] = useState({
-    email: "",
-    password: "",
-  });
-
+  const [formData, setFormData] = useState({ email: "", password: "" });
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
   const handleChange = (event) => {
     const { name, value } = event.target;
-
-    setFormData({
-      ...formData,
-      [name]: value,
-    });
+    setFormData({ ...formData, [name]: value });
   };
 
   const handleLogin = async (event) => {
@@ -30,90 +24,78 @@ export const Login = () => {
       setLoading(true);
       setError("");
 
-      const response = await fetch(`${backendUrl}/api/login`, {
+      const data = await api("/api/login", {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          email: formData.email,
-          password: formData.password,
-        }),
+        auth: false,
+        body: { email: formData.email.trim(), password: formData.password },
       });
 
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data.error || "Error al iniciar sesión");
-      }
-
       setSession(data.token, data.user);
-
       navigate(sessionStorage.getItem("pw_return_to") || "/");
-    } catch (error) {
-      console.error(error);
-      setError(error.message || "No se pudo iniciar sesión");
-    } finally {
+    } catch (err) {
+      setError(err.message || "No se pudo iniciar sesión");
       setLoading(false);
     }
   };
 
   return (
-    <div className="container my-5">
-      <div className="row justify-content-center">
-        <div className="col-md-6 col-lg-5">
-          <div className="card shadow-sm">
-            <div className="card-body p-4">
-              <h1 className="fw-bold mb-3 text-center">Iniciar sesión</h1>
+    <div className="container pw-auth">
+      <div className="card shadow-sm">
+        <div className="card-body p-4 p-md-5">
+          <h1 className="h3 fw-bold mb-2 text-center">Entrar</h1>
+          <p className="text-muted text-center mb-4">
+            Accede para reservar pista y apuntarte a torneos.
+          </p>
 
-              <p className="text-muted text-center">
-                Accede a tu cuenta para gestionar tus reservas.
-              </p>
-
-              {error && <div className="alert alert-danger">{error}</div>}
-
-              <form onSubmit={handleLogin}>
-                <div className="mb-3">
-                  <label className="form-label">Email</label>
-                  <input
-                    type="email"
-                    className="form-control"
-                    name="email"
-                    value={formData.email}
-                    onChange={handleChange}
-                    required
-                  />
-                </div>
-
-                <div className="mb-3">
-                  <label className="form-label">Contraseña</label>
-                  <input
-                    type="password"
-                    className="form-control"
-                    name="password"
-                    value={formData.password}
-                    onChange={handleChange}
-                    required
-                  />
-                </div>
-
-                <button
-                  className="btn btn-success w-100"
-                  type="submit"
-                  disabled={loading}
-                >
-                  {loading ? "Entrando..." : "Entrar"}
-                </button>
-              </form>
-
-              <p className="text-center mt-3 mb-0">
-                ¿No tienes cuenta?{" "}
-                <Link to="/register" className="text-success fw-bold">
-                  Regístrate
-                </Link>
-              </p>
+          {error && (
+            <div className="alert alert-danger" role="alert">
+              {error}
             </div>
-          </div>
+          )}
+
+          <form onSubmit={handleLogin}>
+            <div className="mb-3">
+              <label className="form-label" htmlFor="login-email">Email</label>
+              <input
+                id="login-email"
+                type="email"
+                className="form-control"
+                name="email"
+                value={formData.email}
+                onChange={handleChange}
+                autoComplete="email"
+                inputMode="email"
+                autoFocus
+                required
+              />
+            </div>
+
+            <div className="mb-4">
+              <label className="form-label" htmlFor="login-password">Contraseña</label>
+              <PasswordInput
+                id="login-password"
+                name="password"
+                value={formData.password}
+                onChange={handleChange}
+                autoComplete="current-password"
+                required
+              />
+            </div>
+
+            <button className="btn btn-success w-100" type="submit" disabled={loading}>
+              {loading ? "Entrando…" : "Entrar"}
+            </button>
+          </form>
+
+          <p className="text-center mt-4 mb-0">
+            ¿No tienes cuenta?{" "}
+            <Link to="/register" className="fw-semibold">
+              Crear cuenta
+            </Link>
+          </p>
+          <p className="text-center text-muted small mt-2 mb-0">
+            ¿Has olvidado la contraseña? Llama al club y te ayudamos.
+          </p>
         </div>
       </div>
     </div>

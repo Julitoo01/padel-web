@@ -1,8 +1,12 @@
 import { useEffect, useState } from "react";
 import { PageHeader } from "../components/PageHeader";
+import { Link } from "react-router-dom";
 import { api, getUser } from "../session";
+import { EmptyState, ErrorState, Loading } from "../components/Status";
+import { usePageTitle } from "../hooks/usePageTitle";
 
 export const Ranking = () => {
+  usePageTitle("Ranking del club");
   const [ranking, setRanking] = useState([]);
   const [users, setUsers] = useState([]);
 
@@ -30,22 +34,18 @@ export const Ranking = () => {
   const loggedUser = getUser();
   const [confirmReset, setConfirmReset] = useState(false);
 
+  const [loadError, setLoadError] = useState("");
+
   const getRanking = async () => {
     try {
       setLoading(true);
       setError("");
 
-      const response = await fetch(`${backendUrl}/api/ranking`);
-
-      if (!response.ok) {
-        throw new Error("No se pudo cargar el ranking");
-      }
-
-      const data = await response.json();
+      setLoadError("");
+      const data = await api("/api/ranking", { auth: false });
       setRanking(data);
     } catch (error) {
-      console.error(error);
-      setError(error.message || "No se pudo cargar el ranking");
+      setLoadError(error.message || "No se pudo cargar el ranking");
     } finally {
       setLoading(false);
     }
@@ -241,8 +241,9 @@ export const Ranking = () => {
       </PageHeader>
       <div className="container pw-page-body">
       {!loggedUser && (
-        <div className="alert alert-warning">
-          Inicia sesión para subir el resultado de un partido.
+        <div className="alert alert-info pw-alert-soft">
+          Para subir el resultado de un partido, <Link to="/login">entra</Link> o{" "}
+          <Link to="/register">crea una cuenta</Link>.
         </div>
       )}
 
@@ -455,12 +456,14 @@ export const Ranking = () => {
         </div>
       )}
 
-      {loading && <p>Cargando ranking...</p>}
+      {loadError && <ErrorState message={loadError} onRetry={getRanking} />}
 
-      {!loading && ranking.length === 0 && !error && (
-        <div className="alert alert-warning">
-          Todavía no hay jugadores en el ranking.
-        </div>
+      {loading && <Loading text="Cargando ranking…" />}
+
+      {!loading && !loadError && ranking.length === 0 && (
+        <EmptyState icon="fa-ranking-star" title="El ranking empieza con el primer partido">
+          Sube el resultado de tus partidos y aparecerás en la clasificación del club.
+        </EmptyState>
       )}
 
       {!loading && ranking.length > 0 && (

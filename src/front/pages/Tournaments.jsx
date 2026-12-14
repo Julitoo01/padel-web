@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { PageHeader } from "../components/PageHeader";
-import { useNavigate } from "react-router-dom";
+import { EmptyState, ErrorState, Loading } from "../components/Status";
+import { usePageTitle } from "../hooks/usePageTitle";
+import { Link, useNavigate } from "react-router-dom";
 import { api, getUser } from "../session";
 
 const tournamentDate = (date, options) =>
@@ -153,6 +155,7 @@ const MatchCard = ({ match, number, canEdit, onSave }) => {
 };
 
 export const Tournaments = () => {
+  usePageTitle("Torneos");
   const navigate = useNavigate();
 
   const [tournaments, setTournaments] = useState([]);
@@ -200,19 +203,15 @@ export const Tournaments = () => {
 
   const getLoggedUser = getUser;
 
+  const [loadError, setLoadError] = useState("");
+
   const getTournaments = async () => {
     try {
-      const response = await fetch(`${backendUrl}/api/tournaments`);
-
-      if (!response.ok) {
-        throw new Error("Error al cargar torneos");
-      }
-
-      const data = await response.json();
+      setLoadError("");
+      const data = await api("/api/tournaments", { auth: false });
       setTournaments(data);
     } catch (error) {
-      console.error(error);
-      setError("No se pudieron cargar los torneos");
+      setLoadError(error.message || "No se pudieron cargar los torneos");
     } finally {
       setLoading(false);
     }
@@ -659,19 +658,32 @@ export const Tournaments = () => {
       <div className="container pw-page-body">
 
       {!loggedUser && (
-        <div className="alert alert-warning">Inicia sesión para inscribirte en un torneo.</div>
+        <div className="alert alert-info pw-alert-soft">
+          Para inscribirte con tu pareja, <Link to="/login">entra</Link> o{" "}
+          <Link to="/register">crea una cuenta</Link>.
+        </div>
       )}
 
-      {loading && <p>Cargando torneos...</p>}
+      {loadError && (
+        <ErrorState
+          message={loadError}
+          onRetry={() => {
+            setLoading(true);
+            getTournaments();
+          }}
+        />
+      )}
+
+      {loading && <Loading text="Cargando torneos…" />}
 
       {message && <div className="alert alert-success">{message}</div>}
 
       {error && <div className="alert alert-danger">{error}</div>}
 
-      {!loading && tournaments.length === 0 && !error && (
-        <div className="alert alert-warning">
-          Todavía no hay torneos creados.
-        </div>
+      {!loading && !loadError && tournaments.length === 0 && (
+        <EmptyState icon="fa-trophy" title="No hay torneos programados ahora mismo">
+          Los próximos americanos y ligas del club aparecerán aquí con sus inscripciones.
+        </EmptyState>
       )}
 
       {loggedUser?.role === "admin" && (

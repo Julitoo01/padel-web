@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { clearSession, setSession } from "../session";
+import { usePageTitle } from "../hooks/usePageTitle";
+import { ErrorState, Loading } from "../components/Status";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -89,6 +91,7 @@ const ReservationStatus = ({ item }) => {
 };
 
 export const Profile = () => {
+  usePageTitle("Mi perfil");
   const navigate = useNavigate();
   const backendUrl = import.meta.env.VITE_BACKEND_URL || "";
   const token = localStorage.getItem("token");
@@ -160,17 +163,17 @@ export const Profile = () => {
 
   if (loading) {
     return (
-      <div className="container my-5 text-center text-muted">
-        <div className="spinner-border spinner-border-sm me-2" role="status" />
-        Cargando tu perfil…
-      </div>
+      <Loading text="Cargando tu perfil…" className="container my-5" />
     );
   }
 
   if (error || !profile) {
     return (
       <div className="container my-5">
-        <div className="alert alert-danger">{error || "No se pudo cargar tu perfil."}</div>
+        <ErrorState
+          message={error || "No se pudo cargar tu perfil."}
+          onRetry={() => window.location.reload()}
+        />
       </div>
     );
   }
