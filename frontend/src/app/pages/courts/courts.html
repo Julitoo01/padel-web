@@ -1,0 +1,130 @@
+<div class="pw-page">
+  <app-page-header eyebrow="Reservas" title="Reservar pista">{{ summary() }}</app-page-header>
+
+  <div class="container pw-page-body">
+    @if (!session.isLoggedIn()) {
+      <div class="alert alert-warning">Inicia sesión para reservar una pista.</div>
+    }
+    @if (error()) {
+      <div class="alert alert-danger">{{ error() }}</div>
+    }
+    @if (loading()) {
+      <p class="text-muted">Cargando pistas...</p>
+    } @else if (courts().length === 0 && !error()) {
+      <div class="alert alert-warning">Todavía no hay pistas creadas.</div>
+    }
+
+    @if (courts().length > 0) {
+      <div class="card">
+        <div class="card-body p-3 p-md-4">
+          <div class="pw-daybar">
+            <button class="btn btn-outline-secondary btn-sm" (click)="changeWeek(-1)" [disabled]="disablePreviousWeek()" aria-label="Semana anterior">
+              <i class="fa-solid fa-chevron-left" aria-hidden="true"></i>
+            </button>
+            <div class="pw-days">
+              @for (date of weekDays(); track date) {
+                <button type="button" class="pw-daychip" [class.is-active]="date === selectedDate()"
+                  (click)="selectedDate.set(date)" [disabled]="date < today" [attr.aria-pressed]="date === selectedDate()">
+                  <span>{{ date | dayLabel: { weekday: 'short' } }}</span>
+                  <strong>{{ date | dayLabel: { day: 'numeric' } }}</strong>
+                </button>
+              }
+            </div>
+            <button class="btn btn-outline-secondary btn-sm" (click)="changeWeek(1)" aria-label="Semana siguiente">
+              <i class="fa-solid fa-chevron-right" aria-hidden="true"></i>
+            </button>
+          </div>
+
+          <div class="pw-duration" role="group" aria-label="Duración">
+            @for (option of durations; track option.minutes) {
+              @let optionPrices = pricesFor(option.minutes);
+              <button type="button" [class.is-active]="duration() === option.minutes"
+                [attr.aria-pressed]="duration() === option.minutes" (click)="changeDuration(option.minutes)">
+                {{ option.label }}
+                @if (optionPrices.length === 1) {
+                  <span> · {{ optionPrices[0] | euros }}</span>
+                }
+              </button>
+            }
+          </div>
+
+          <div class="pw-legend">
+            <span><i class="pw-dot pw-dot-free"></i>Libre</span>
+            <span><i class="pw-dot pw-dot-busy"></i>Ocupada</span>
+            <span><i class="pw-dot pw-dot-selected"></i>Tu selección</span>
+          </div>
+
+          @if (gridLoading() && times().length === 0) {
+            <p class="text-muted">Cargando disponibilidad...</p>
+          } @else if (times().length === 0) {
+            <p class="text-muted">No hay horarios para este día.</p>
+          } @else {
+            <div class="pw-grid-wrap">
+              <table class="pw-grid">
+                <caption class="visually-hidden">
+                  Disponibilidad del {{ selectedDate() | dayLabel: { weekday: 'long', day: 'numeric', month: 'long' } }}
+                </caption>
+                <thead>
+                  <tr>
+                    <th scope="col" class="pw-grid-time">Hora</th>
+                    @for (court of courts(); track court.id) {
+                      <th scope="col">
+                        <span class="pw-full">{{ court.name }}</span>
+                        <span class="pw-short">{{ shortName(court.name) }}</span>
+                      </th>
+                    }
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (row of rows(); track row.time) {
+                    <tr [class]="row.time.endsWith(':00') ? 'pw-row-hour' : 'pw-row-half'">
+                      <th scope="row" class="pw-grid-time">
+                        {{ row.time }}
+                        <small>{{ row.free }} {{ row.free === 1 ? 'libre' : 'libres' }}</small>
+                      </th>
+                      @for (cell of row.cells; track cell.court.id) {
+                        <td>
+                          <button type="button" class="pw-cell" [class]="'pw-cell pw-cell-' + cell.state"
+                            [disabled]="cell.state !== 'free'" (click)="pickSlot(cell.court, row.index)"
+                            [attr.aria-pressed]="cell.state === 'selected'" [attr.aria-label]="cell.label"></button>
+                        </td>
+                      }
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          }
+        </div>
+      </div>
+    }
+
+    @if (selection(); as sel) {
+      <form class="pw-booking-bar" (submit)="reserve($event)">
+        <div class="pw-booking-info">
+          <span>
+            <strong>{{ sel.court.name }}</strong> ·
+            {{ sel.date | dayLabel: { weekday: 'long', day: 'numeric', month: 'long' } }} ·
+            <span class="pw-nowrap">{{ sel.start_time }}–{{ sel.end_time }}</span>
+          </span>
+          <small>
+            {{ paymentsEnabled() === false
+              ? 'La reserva online todavía no está activa. Para reservar, llama al club.'
+              : 'La pista solo queda reservada cuando se completa el pago.' }}
+          </small>
+        </div>
+        @if (paymentsEnabled() === false) {
+          @if (clubPhone) {
+            <a class="btn btn-success" [href]="phoneHref(clubPhone)">Llamar al club · {{ clubPhone }}</a>
+          } @else {
+            <button class="btn btn-success" type="button" disabled>Reserva en recepción</button>
+          }
+        } @else {
+          <button class="btn btn-success" type="submit" [disabled]="paying() || paymentsEnabled() === null">
+            {{ paying() ? 'Abriendo el pago…' : 'Pagar y reservar · ' + (sel.price | euros) }}
+          </button>
+        }
+      </form>
+    }
+  </div>
+</div>
