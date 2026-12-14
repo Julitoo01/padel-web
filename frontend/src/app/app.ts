@@ -5,16 +5,24 @@ import { filter, map } from 'rxjs';
 import { SessionService } from './core/session.service';
 import { Footer } from './layout/footer';
 import { Navbar } from './layout/navbar';
+import { ClubAssistant } from './assistant/club-assistant';
 
 @Component({
   selector: 'app-root',
-  imports: [RouterOutlet, Navbar, Footer],
+  imports: [RouterOutlet, Navbar, Footer, ClubAssistant],
   template: `
     <app-navbar />
     <main>
       <router-outlet />
     </main>
     <app-footer />
+    <!-- El chat de reservas es para jugadores: no se muestra en el panel del club -->
+    <!-- @defer: el código del chat se descarga aparte, cuando el navegador está libre -->
+    @if (!url().startsWith('/club')) {
+      @defer (on idle) {
+        <app-club-assistant />
+      }
+    }
   `,
 })
 export class App {

@@ -1,0 +1,88 @@
+<div class="pw-assistant" [class.is-raised]="raised()">
+  @if (open()) {
+    <section class="pw-assistant-panel" role="dialog" aria-label="Asistente de reservas">
+      <header class="pw-assistant-header">
+        <div>
+          <strong>Asistente del club</strong>
+          <small>Reservas de pista y dudas</small>
+        </div>
+        <button type="button" class="pw-assistant-close" (click)="open.set(false)" aria-label="Cerrar asistente">×</button>
+      </header>
+
+      <div class="pw-assistant-messages" #list aria-live="polite">
+        @for (m of messages(); track $index; let i = $index; let last = $last) {
+          <div class="pw-msg" [class]="'pw-msg pw-msg-' + m.from">
+            @if (m.text) {
+              <p>{{ m.text }}</p>
+            }
+
+            @if (m.slots?.length) {
+              <ul class="pw-slots">
+                @for (s of m.slots; track s.court_id + '-' + s.date + '-' + s.start_time) {
+                  <li>
+                    <button type="button" (click)="chooseSlot(s)" [disabled]="busy()">
+                      <span class="pw-slot-time">{{ s.start_time }}–{{ s.end_time }}</span>
+                      <span class="pw-slot-meta">{{ s.court_name }}{{ (s.courts_free ?? 0) > 1 ? ' · ' + s.courts_free + ' libres' : '' }}</span>
+                      <span class="pw-slot-price">{{ euros(s.price) }}</span>
+                    </button>
+                  </li>
+                }
+              </ul>
+            }
+
+            @if (m.confirm; as c) {
+              <div class="pw-confirm">
+                <div class="pw-confirm-title">{{ c.court_name }}</div>
+                <div>{{ dayLabel(c.club_day || c.date) }}</div>
+                <div>{{ c.start_time }}–{{ c.end_time }} · {{ durationLabel(c.duration) }}</div>
+                @if (m.done) {
+                  <div class="pw-confirm-done">Pendiente de pago</div>
+                } @else {
+                  <button type="button" class="btn pw-btn-accent w-100 mt-2" [disabled]="busy()" (click)="confirmBooking(c, i)">
+                    Pagar y reservar · {{ euros(c.price) }}
+                  </button>
+                  <div class="pw-confirm-note">La pista solo queda reservada cuando se completa el pago.</div>
+                }
+              </div>
+            }
+
+            @if (m.actions?.length && last) {
+              <div class="pw-chips">
+                @for (a of m.actions; track a.label) {
+                  <button type="button" (click)="runAction(a)" [disabled]="busy()">{{ a.label }}</button>
+                }
+              </div>
+            }
+          </div>
+        }
+        @if (busy()) {
+          <div class="pw-msg pw-msg-bot pw-typing" aria-label="Buscando"><span></span><span></span><span></span></div>
+        }
+      </div>
+
+      <form class="pw-assistant-input" (submit)="submit($event)">
+        <input
+          #inputEl
+          [value]="input()"
+          (input)="input.set($any($event.target).value)"
+          placeholder="Ej.: viernes a las 20h, hora y media"
+          aria-label="Escribe tu mensaje"
+          maxlength="300"
+        />
+        <button type="submit" [disabled]="busy() || !input().trim()" aria-label="Enviar">
+          <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M3 11.5 20.5 3 13 21l-2.5-7.5L3 11.5Z" fill="currentColor" />
+          </svg>
+        </button>
+      </form>
+    </section>
+  }
+
+  <button type="button" class="pw-assistant-launcher" (click)="open.set(!open())" [attr.aria-expanded]="open()"
+    [attr.aria-label]="open() ? 'Cerrar asistente' : 'Abrir asistente de reservas'">
+    <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v8a2.5 2.5 0 0 1-2.5 2.5H10l-4.5 4v-4h0A1.5 1.5 0 0 1 4 14.5v-9Z" fill="currentColor" />
+    </svg>
+    <span class="pw-assistant-launcher-label">{{ open() ? 'Cerrar' : 'Reserva por chat' }}</span>
+  </button>
+</div>
