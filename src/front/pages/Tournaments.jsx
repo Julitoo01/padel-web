@@ -846,7 +846,7 @@ export const Tournaments = () => {
 
           return (
             <div className="col-md-4" key={tournament.id}>
-              <div className="card h-100">
+              <div className="card h-100" data-tour="tournament">
                 <div className="card-body p-4 d-flex flex-column">
                   <div className="d-flex align-items-start gap-3 mb-3">
                     <div className="pw-datetile" aria-hidden="true">

@@ -219,6 +219,7 @@ export const Ranking = () => {
           <>
             {loggedUser && (
               <button
+                data-tour="ranking-upload"
                 className={showMatchForm ? "btn pw-btn-ghost" : "btn btn-success"}
                 onClick={() => {
                   setShowMatchForm(!showMatchForm);

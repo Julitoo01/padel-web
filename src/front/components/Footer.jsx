@@ -1,4 +1,5 @@
 import { Link } from "react-router-dom";
+import { startTour } from "./GuidedTour";
 
 const links = [
   { to: "/courts", label: "Reservar pista" },
@@ -51,6 +52,11 @@ export const Footer = () => {
                   <Link to={link.to}>{link.label}</Link>
                 </li>
               ))}
+              <li>
+                <button type="button" className="pw-footer-linkbtn" onClick={() => startTour()}>
+                  Cómo funciona
+                </button>
+              </li>
             </ul>
           </nav>
         </div>

@@ -3,6 +3,7 @@ import { Outlet, useLocation } from "react-router-dom";
 import { Navbar } from "./components/Navbar";
 import { Footer } from "./components/Footer";
 import { Loading } from "./components/Status";
+import { GuidedTour } from "./components/GuidedTour";
 
 // El chat se descarga aparte para que la primera carga sea más ligera
 const ClubAssistant = lazy(() =>
@@ -32,6 +33,8 @@ export const App = () => {
       </main>
 
       <Footer />
+
+      <GuidedTour />
 
       {!pathname.startsWith("/club") && (
         <Suspense fallback={null}>

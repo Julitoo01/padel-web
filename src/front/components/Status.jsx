@@ -1,7 +1,7 @@
 // Estados comunes de las páginas: cargando, vacío y error con reintento.
 
 export const Loading = ({ text = "Cargando…", className = "" }) => (
-  <div className={`pw-status ${className}`} role="status" aria-live="polite">
+  <div className={`pw-loading ${className}`} role="status" aria-live="polite">
     <span className="spinner-border spinner-border-sm" aria-hidden="true"></span>
     <span>{text}</span>
   </div>

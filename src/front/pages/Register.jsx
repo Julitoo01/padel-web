@@ -3,6 +3,7 @@ import { useNavigate, Link } from "react-router-dom";
 import { api, setSession } from "../session";
 import { usePageTitle } from "../hooks/usePageTitle";
 import { PasswordInput } from "../components/PasswordInput";
+import { startTour } from "../components/GuidedTour";
 
 const LEVELS = ["Iniciación", "Intermedio", "Avanzado", "Competición"];
 
@@ -53,7 +54,9 @@ export const Register = () => {
       });
 
       setSession(data.token, data.user);
-      navigate(sessionStorage.getItem("pw_return_to") || "/");
+      // La primera vez se le enseña la web con el recorrido guiado
+      navigate("/");
+      startTour({ isNew: true });
     } catch (err) {
       setError(err.message || "No se pudo crear la cuenta");
       setLoading(false);

@@ -303,7 +303,7 @@ export const Courts = () => {
       {courts.length > 0 && (
         <div className="card">
           <div className="card-body p-3 p-md-4">
-            <div className="pw-daybar">
+            <div className="pw-daybar" data-tour="days">
               <button
                 className="btn btn-outline-secondary btn-sm"
                 onClick={() => changeWeek(-1)}
@@ -336,7 +336,7 @@ export const Courts = () => {
               </button>
             </div>
 
-            <div className="pw-duration" role="group" aria-label="Duración">
+            <div className="pw-duration" role="group" aria-label="Duración" data-tour="duration">
               {DURATIONS.map((option) => {
                 const optionPrices = pricesFor(option.minutes);
                 return (
@@ -365,7 +365,7 @@ export const Courts = () => {
             ) : loadError?.type === "grid" && times.length === 0 ? null : times.length === 0 ? (
               <p className="text-muted mb-0">No hay horarios para este día.</p>
             ) : (
-              <div className="pw-grid-wrap">
+              <div className="pw-grid-wrap" data-tour="grid">
                 <table className="pw-grid">
                   <caption className="visually-hidden">
                     Disponibilidad del {dayLabel(selectedDate, { weekday: "long", day: "numeric", month: "long" })}

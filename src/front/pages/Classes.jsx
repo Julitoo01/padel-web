@@ -43,7 +43,7 @@ export const Classes = () => {
         eyebrow="Escuela"
         title="Clases"
         actions={
-          <div className="pw-contact">
+          <div className="pw-contact" data-tour="classes-phone">
             <span className="pw-contact-label">Para reservar una clase, llama al club</span>
             {clubPhone ? (
               <a href={`tel:${clubPhone.replace(/\s/g, "")}`} className="btn btn-success">
