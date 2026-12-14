@@ -8,6 +8,7 @@ export const routes: Routes = [
   { path: 'courts', loadComponent: () => import('./pages/courts/courts').then((m) => m.Courts), title: 'Reservar pista · PadelWeb' },
   { path: 'classes', loadComponent: () => import('./pages/classes/classes').then((m) => m.Classes), title: 'Clases · PadelWeb' },
   { path: 'tournaments', loadComponent: () => import('./pages/tournaments/tournaments').then((m) => m.Tournaments), title: 'Torneos · PadelWeb' },
+  { path: 'ranking', loadComponent: () => import('./pages/ranking/ranking').then((m) => m.Ranking), title: 'Ranking · PadelWeb' },
   { path: 'login', loadComponent: () => import('./pages/auth/login').then((m) => m.Login), title: 'Entrar · PadelWeb' },
   { path: 'register', loadComponent: () => import('./pages/auth/register').then((m) => m.Register), title: 'Crear cuenta · PadelWeb' },
   { path: 'payment-success', loadComponent: () => import('./pages/payments/payment-success').then((m) => m.PaymentSuccess) },
