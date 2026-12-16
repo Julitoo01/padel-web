@@ -7,6 +7,11 @@ Stripe y vuelve a /payment-success; la reserva solo pasa a "confirmed" cuando
 Stripe confirma el pago (al volver o por el webhook, lo que llegue antes).
 Si no paga, la reserva caduca y la pista vuelve a quedar libre.
 
+Las inscripciones a torneos siguen el mismo camino: POST /api/tournaments/<id>/join
+crea las dos inscripciones de la pareja en "pending_payment" (guardan la plaza
+HOLD_MINUTES pero no salen en el cuadro) y devuelve checkout_url. Quien inscribe
+paga las dos plazas; al confirmarse el pago pasan a "registered".
+
 Variables de entorno:
     STRIPE_SECRET_KEY       clave secreta de Stripe (sk_test_... o sk_live_...)
     STRIPE_WEBHOOK_SECRET   secreto del webhook (whsec_...), recomendado
@@ -20,7 +25,7 @@ from datetime import datetime, timedelta
 import stripe
 from flask import Blueprint, jsonify, request
 
-from api.models import db, CourtReservation
+from api.models import db, CourtReservation, TournamentRegistration
 
 payments_api = Blueprint("payments_api", __name__)
 
@@ -54,9 +59,14 @@ def release_expired_holds():
         CourtReservation.hold_expires_at.isnot(None),
         CourtReservation.hold_expires_at < datetime.utcnow(),
     ).all()
-    for reservation in expired:
-        db.session.delete(reservation)
-    if expired:
+    expired_registrations = TournamentRegistration.query.filter(
+        TournamentRegistration.status == "pending_payment",
+        TournamentRegistration.hold_expires_at.isnot(None),
+        TournamentRegistration.hold_expires_at < datetime.utcnow(),
+    ).all()
+    for item in expired + expired_registrations:
+        db.session.delete(item)
+    if expired or expired_registrations:
         db.session.commit()
 
 
@@ -76,6 +86,30 @@ def reservation_label(reservation):
     )
 
 
+def create_checkout_session(amount, product_name, user, metadata, client_reference_id, cancel_query):
+    """Abre el pago en Stripe Checkout y devuelve la sesión."""
+    base = frontend_url()
+    return stripe.checkout.Session.create(
+        api_key=os.getenv("STRIPE_SECRET_KEY"),
+        mode="payment",
+        line_items=[{
+            "quantity": 1,
+            "price_data": {
+                "currency": "eur",
+                "unit_amount": int(round(amount * 100)),
+                "product_data": {"name": product_name},
+            },
+        }],
+        customer_email=user.email if user and user.email else None,
+        client_reference_id=client_reference_id,
+        metadata=metadata,
+        expires_at=int((datetime.utcnow() + timedelta(minutes=CHECKOUT_MINUTES)).timestamp()) + 60,
+        success_url=f"{base}/payment-success?session_id={{CHECKOUT_SESSION_ID}}",
+        cancel_url=f"{base}/payment-cancel?{cancel_query}",
+        locale="es",
+    )
+
+
 def start_checkout(reservation, user):
     """Guarda la pista y devuelve la URL donde el jugador paga."""
     reservation.status = "pending_payment"
@@ -91,24 +125,13 @@ def start_checkout(reservation, user):
         return f"{base}/payment-success?session_id={reservation.payment_session_id}"
 
     try:
-        session = stripe.checkout.Session.create(
-            api_key=os.getenv("STRIPE_SECRET_KEY"),
-            mode="payment",
-            line_items=[{
-                "quantity": 1,
-                "price_data": {
-                    "currency": "eur",
-                    "unit_amount": int(round(reservation.price * 100)),
-                    "product_data": {"name": f"Reserva de pista: {reservation_label(reservation)}"},
-                },
-            }],
-            customer_email=user.email if user and user.email else None,
-            client_reference_id=str(reservation.id),
+        session = create_checkout_session(
+            amount=reservation.price,
+            product_name=f"Reserva de pista: {reservation_label(reservation)}",
+            user=user,
             metadata={"court_reservation_id": str(reservation.id)},
-            expires_at=int((datetime.utcnow() + timedelta(minutes=CHECKOUT_MINUTES)).timestamp()) + 60,
-            success_url=f"{base}/payment-success?session_id={{CHECKOUT_SESSION_ID}}",
-            cancel_url=f"{base}/payment-cancel?reservation_id={reservation.id}",
-            locale="es",
+            client_reference_id=str(reservation.id),
+            cancel_query=f"reservation_id={reservation.id}",
         )
     except stripe.error.StripeError:
         db.session.rollback()
@@ -117,6 +140,93 @@ def start_checkout(reservation, user):
     reservation.payment_session_id = session.id
     db.session.commit()
     return session.url
+
+
+def tournament_label(tournament):
+    day = tournament.date
+    text = tournament.name
+    if day:
+        text += f" · {DAY_NAMES[day.weekday()]} {day.day} de {MONTH_NAMES[day.month - 1]}"
+    return text
+
+
+def start_tournament_checkout(registrations, tournament, user, amount):
+    """Guarda las dos plazas de la pareja y devuelve la URL donde se paga."""
+    hold_until = datetime.utcnow() + timedelta(minutes=HOLD_MINUTES)
+    for registration in registrations:
+        registration.status = "pending_payment"
+        registration.hold_expires_at = hold_until
+        db.session.add(registration)
+    db.session.flush()
+
+    first = registrations[0]
+    base = frontend_url()
+
+    if demo_enabled():
+        session_id = f"{DEMO_PREFIX}t{first.id}"
+        for registration in registrations:
+            registration.payment_session_id = session_id
+        db.session.commit()
+        return f"{base}/payment-success?session_id={session_id}"
+
+    names = " / ".join(r.user.name or r.user.email for r in registrations if r.user)
+    try:
+        session = create_checkout_session(
+            amount=amount,
+            product_name=f"Inscripción al torneo {tournament_label(tournament)} ({names})",
+            user=user,
+            metadata={
+                "tournament_id": str(tournament.id),
+                "tournament_registration_ids": ",".join(str(r.id) for r in registrations),
+            },
+            client_reference_id=f"torneo-{first.id}",
+            cancel_query=f"registration_id={first.id}",
+        )
+    except stripe.error.StripeError:
+        db.session.rollback()
+        raise
+
+    for registration in registrations:
+        registration.payment_session_id = session.id
+    db.session.commit()
+    return session.url
+
+
+def expire_checkout(session_id):
+    """Cierra un pago a medias en Stripe para que ya no se pueda pagar (si falla, no pasa nada)."""
+    if not session_id or session_id.startswith(DEMO_PREFIX) or not stripe_enabled():
+        return
+    try:
+        stripe.checkout.Session.expire(session_id, api_key=os.getenv("STRIPE_SECRET_KEY"))
+    except stripe.error.StripeError:
+        pass
+
+
+def registrations_for_session(session_id):
+    return TournamentRegistration.query.filter_by(payment_session_id=session_id).all() if session_id else []
+
+
+def confirm_registrations(registrations, amount_paid=None):
+    for registration in registrations:
+        if registration.status == "pending_payment":
+            registration.status = "registered"
+            registration.hold_expires_at = None
+            if amount_paid is not None:
+                registration.amount_paid = round(amount_paid / len(registrations), 2)
+    db.session.commit()
+
+
+def registrations_response(registrations, amount_paid=None):
+    tournament = registrations[0].tournament
+    players = " / ".join(r.user.name or r.user.email for r in registrations if r.user)
+    return jsonify({
+        "kind": "tournament",
+        "message": "Pago recibido. Vuestra inscripción está confirmada.",
+        "label": tournament_label(tournament) if tournament else "Torneo",
+        "players": players,
+        "amount": amount_paid if amount_paid is not None else sum(r.amount_paid or 0 for r in registrations),
+        "tournament_id": tournament.id if tournament else None,
+    }), 200
 
 
 def confirm_reservation(reservation):
@@ -128,6 +238,7 @@ def confirm_reservation(reservation):
 
 def confirmed_response(reservation):
     return jsonify({
+        "kind": "court",
         "message": "Pago recibido. Tu reserva está confirmada.",
         "reservation": reservation.serialize(),
         "label": reservation_label(reservation),
@@ -149,10 +260,16 @@ def confirm_payment():
         return jsonify({"error": "Falta la sesión de pago"}), 400
 
     reservation = CourtReservation.query.filter_by(payment_session_id=session_id).first()
+    registrations = registrations_for_session(session_id)
 
     if session_id.startswith(DEMO_PREFIX):
-        if not demo_enabled() or reservation is None:
+        if not demo_enabled() or (reservation is None and not registrations):
             return jsonify({"error": "Sesión de pago no válida"}), 400
+        if registrations:
+            tournament = registrations[0].tournament
+            amount = (tournament.price or 0) * len(registrations) if tournament else 0
+            confirm_registrations(registrations, amount)
+            return registrations_response(registrations, amount)
         confirm_reservation(reservation)
         return confirmed_response(reservation)
 
@@ -164,8 +281,21 @@ def confirm_payment():
     except stripe.error.StripeError:
         return jsonify({"error": "No se pudo comprobar el pago con Stripe"}), 502
 
+    is_tournament = bool(registrations) or bool((session.get("metadata") or {}).get("tournament_id"))
+
     if session.payment_status != "paid":
-        return jsonify({"error": "El pago no se ha completado. La reserva no está confirmada."}), 402
+        what = "La inscripción" if is_tournament else "La reserva"
+        return jsonify({"error": f"El pago no se ha completado. {what} no está confirmada."}), 402
+
+    if is_tournament:
+        if not registrations:
+            print("Pago de torneo sin inscripción, revisar en Stripe:", session_id)
+            return jsonify({
+                "error": "El plazo para pagar terminó y la plaza se liberó. Llama al club para que te devuelvan el pago."
+            }), 409
+        amount = (session.get("amount_total") or 0) / 100
+        confirm_registrations(registrations, amount)
+        return registrations_response(registrations, amount)
 
     if reservation is None:
         # Pagado pero la reserva ya no existe (caducó): hay que devolver el dinero
@@ -180,8 +310,18 @@ def confirm_payment():
 
 @payments_api.route("/payments/cancel", methods=["POST"])
 def cancel_payment():
-    """El jugador ha vuelto de Stripe sin pagar: liberamos la pista."""
+    """El jugador ha vuelto de Stripe sin pagar: liberamos la pista o las plazas del torneo."""
     data = request.get_json(silent=True) or {}
+
+    if data.get("registration_id"):
+        registration = TournamentRegistration.query.get(data.get("registration_id") or 0)
+        if registration is not None and registration.status == "pending_payment":
+            for item in registrations_for_session(registration.payment_session_id) or [registration]:
+                if item.status == "pending_payment":
+                    db.session.delete(item)
+            db.session.commit()
+        return jsonify({"message": "No se ha hecho ningún cargo y la pareja no se ha inscrito."}), 200
+
     reservation = CourtReservation.query.get(data.get("reservation_id") or 0)
 
     if reservation is not None and reservation.status == "pending_payment":
@@ -205,6 +345,21 @@ def stripe_webhook():
         return jsonify({"error": "Firma no válida"}), 400
 
     session = event["data"]["object"]
+    registrations = registrations_for_session(session.get("id"))
+
+    if registrations or (session.get("metadata") or {}).get("tournament_id"):
+        if event["type"] == "checkout.session.completed" and session.get("payment_status") == "paid":
+            if registrations:
+                confirm_registrations(registrations, (session.get("amount_total") or 0) / 100)
+            else:
+                print("Pago de torneo sin inscripción, revisar en Stripe:", session.get("id"))
+        if event["type"] == "checkout.session.expired":
+            for item in registrations:
+                if item.status == "pending_payment":
+                    db.session.delete(item)
+            db.session.commit()
+        return jsonify({"received": True}), 200
+
     reservation = CourtReservation.query.filter_by(payment_session_id=session.get("id")).first()
 
     if event["type"] == "checkout.session.completed" and session.get("payment_status") == "paid":

@@ -3,6 +3,9 @@ import { PageHeader } from "../components/PageHeader";
 import { useNavigate } from "react-router-dom";
 import { api, getUser } from "../session";
 
+const formatEuros = (value) =>
+  new Intl.NumberFormat("es-ES", { style: "currency", currency: "EUR", minimumFractionDigits: 0, maximumFractionDigits: 2 }).format(Number(value || 0));
+
 const tournamentDate = (date, options) =>
   new Date(`${date}T12:00:00`).toLocaleDateString("es-ES", options).replace(".", "");
 
@@ -197,6 +200,17 @@ export const Tournaments = () => {
   const [confirming, setConfirming] = useState(null);
   const [working, setWorking] = useState(false);
   const panelRef = useRef(null);
+  // La inscripción se paga online (Stripe) antes de quedar confirmada
+  const [paymentsEnabled, setPaymentsEnabled] = useState(null);
+  const [paying, setPaying] = useState(false);
+  const clubPhone = import.meta.env.VITE_CLUB_PHONE || "";
+
+  useEffect(() => {
+    fetch(`${backendUrl}/api/payments/config`)
+      .then((response) => (response.ok ? response.json() : { enabled: true }))
+      .then((data) => setPaymentsEnabled(data.enabled !== false))
+      .catch(() => setPaymentsEnabled(true));
+  }, [backendUrl]);
 
   const getLoggedUser = getUser;
 
@@ -504,11 +518,20 @@ export const Tournaments = () => {
       setError("");
       setMessage("");
 
+      setPaying(true);
       const data = await api(`/api/tournaments/${selectedTournament.id}/join`, {
         method: "POST",
         body: { partner_id: Number(formData.partner_id) },
       });
 
+      // Sin pago no hay plaza: se va a pagar y vuelve a /payment-success
+      if (data.checkout_url) {
+        if (data.checkout_url.startsWith("/")) navigate(data.checkout_url);
+        else window.location.assign(data.checkout_url);
+        return;
+      }
+
+      setPaying(false);
       setMessage(data.message || "Pareja inscrita correctamente");
       setSelectedTournament(null);
 
@@ -519,6 +542,7 @@ export const Tournaments = () => {
       getTournaments();
     } catch (error) {
       console.error(error);
+      setPaying(false);
       setError(error.message || "No se pudo realizar la inscripción");
     }
   };
@@ -647,6 +671,7 @@ export const Tournaments = () => {
 
   // No se puede elegir a quien ya está inscrito en ese torneo
   const takenIds = new Set((selectedTournament?.player_ids || []).map(Number));
+  const pairPrice = Number(selectedTournament?.price || 0) * 2;
   const availablePartners = users.filter(
     (user) => loggedUser && Number(user.id) !== Number(loggedUser.id) && !takenIds.has(Number(user.id))
   );
@@ -793,14 +818,19 @@ export const Tournaments = () => {
         {tournaments.map((tournament) => {
           const registeredPlayers = tournament.registered_players || 0;
           const maxPlayers = tournament.max_players || 0;
-          const availablePlaces = maxPlayers - registeredPlayers;
-          const isFull = registeredPlayers >= maxPlayers;
+          // Las plazas que alguien está pagando también están ocupadas
+          const heldPlayers = registeredPlayers + (tournament.pending_players || 0);
+          const availablePlaces = maxPlayers - heldPlayers;
+          const isFull = heldPlayers >= maxPlayers;
           const hasEnoughPlaces = availablePlaces >= 2;
           const isClosed = tournament.status === "closed";
           const canRegister = !isFull && hasEnoughPlaces && !isClosed;
           const isAdmin = loggedUser?.role === "admin";
           const isRegistered = Boolean(
             loggedUser && (tournament.player_ids || []).map(Number).includes(Number(loggedUser.id))
+          );
+          const isPendingPayment = Boolean(
+            loggedUser && (tournament.pending_player_ids || []).map(Number).includes(Number(loggedUser.id))
           );
           const confirmFor = confirming?.id === tournament.id ? confirming.type : null;
           const confirmBox = {
@@ -824,8 +854,10 @@ export const Tournaments = () => {
               run: () => handleDeleteTournament(tournament),
             },
             leave: {
-              title: "¿Anular tu inscripción?",
-              text: "Se borra la inscripción de tu pareja y la tuya.",
+              title: isPendingPayment ? "¿Descartar el pago pendiente?" : "¿Anular tu inscripción?",
+              text: isPendingPayment
+                ? "Se libera la plaza y no se cobra nada. Podéis volver a inscribiros después."
+                : "Se borra la inscripción de tu pareja y la tuya.",
               action: "Anular inscripción",
               danger: true,
               run: () => handleLeaveTournament(tournament),
@@ -880,6 +912,9 @@ export const Tournaments = () => {
                         currency: "EUR",
                         minimumFractionDigits: 0,
                       }).format(Number(tournament.price || 0))}
+                      {Number(tournament.price || 0) > 0 && (
+                        <small className="fw-normal text-muted"> / jugador</small>
+                      )}
                     </strong>
                   </div>
                   <div className="pw-progress mb-3" aria-hidden="true">
@@ -891,7 +926,11 @@ export const Tournaments = () => {
                   </div>
 
                   <div className="mt-auto"></div>
-                  {isRegistered && (
+                  {isPendingPayment ? (
+                    <p className="small fw-semibold text-warning-emphasis mb-2">
+                      Pago pendiente: la plaza no está confirmada hasta que se pague
+                    </p>
+                  ) : isRegistered && (
                     <p className="small fw-semibold text-success mb-2">Estás inscrito en este torneo</p>
                   )}
 
@@ -927,13 +966,26 @@ export const Tournaments = () => {
                         >
                           Ver cuadro
                         </button>
-                      ) : isRegistered ? (
+                      ) : isPendingPayment ? (
                         <button
                           className="btn btn-outline-secondary w-100"
                           onClick={() => setConfirming({ type: "leave", id: tournament.id })}
                         >
-                          Anular inscripción
+                          Descartar pago pendiente
                         </button>
+                      ) : isRegistered ? (
+                        isAdmin ? (
+                          <button
+                            className="btn btn-outline-secondary w-100"
+                            onClick={() => setConfirming({ type: "leave", id: tournament.id })}
+                          >
+                            Anular inscripción
+                          </button>
+                        ) : (
+                          <p className="small text-muted mb-0">
+                            Inscripción pagada. Para anularla, llama al club.
+                          </p>
+                        )
                       ) : (
                         <button
                           className="btn btn-success w-100"
@@ -1208,7 +1260,8 @@ export const Tournaments = () => {
                 </h3>
 
                 <p className="text-muted mb-0">
-                  Selecciona una pareja que ya esté registrada en la app.
+                  Selecciona una pareja que ya esté registrada en la app. La plaza solo
+                  queda confirmada cuando se paga la inscripción de los dos.
                 </p>
               </div>
 
@@ -1277,19 +1330,57 @@ export const Tournaments = () => {
                 </div>
 
                 <div className="col-md-4">
-                  <label className="form-label">Precio</label>
+                  <label className="form-label">Total pareja</label>
                   <input
                     type="text"
                     className="form-control"
-                    value={`${selectedTournament.price} €`}
+                    value={`${formatEuros(pairPrice)} (${formatEuros(selectedTournament.price)} por jugador)`}
                     disabled
                   />
                 </div>
               </div>
 
-              <button className="btn btn-success mt-4" type="submit">
-                Confirmar inscripción de pareja
-              </button>
+              {pairPrice > 0 && loggedUser?.role !== "admin" && paymentsEnabled === false ? (
+                <div className="mt-4">
+                  <p className="text-muted small mb-2">
+                    La inscripción online todavía no está activa. Para inscribiros, llama al club.
+                  </p>
+                  {clubPhone ? (
+                    <a className="btn btn-success" href={`tel:${clubPhone.replace(/\s+/g, "")}`}>
+                      Llamar al club · {clubPhone}
+                    </a>
+                  ) : (
+                    <button className="btn btn-success" type="button" disabled>
+                      Inscripción en recepción
+                    </button>
+                  )}
+                </div>
+              ) : (
+                <>
+                  <button
+                    className="btn btn-success mt-4"
+                    type="submit"
+                    disabled={paying || (pairPrice > 0 && paymentsEnabled === null)}
+                  >
+                    {paying
+                      ? "Abriendo el pago…"
+                      : pairPrice > 0 && loggedUser?.role !== "admin"
+                      ? `Pagar e inscribir pareja · ${formatEuros(pairPrice)}`
+                      : "Confirmar inscripción de pareja"}
+                  </button>
+                  {pairPrice > 0 && loggedUser?.role !== "admin" && (
+                    <p className="text-muted small mt-2 mb-0">
+                      Pagas las dos plazas. Si no completas el pago, la pareja no queda inscrita
+                      ni aparece en el cuadro.
+                    </p>
+                  )}
+                  {pairPrice > 0 && loggedUser?.role === "admin" && (
+                    <p className="text-muted small mt-2 mb-0">
+                      Como club, la pareja queda inscrita directamente y paga en recepción.
+                    </p>
+                  )}
+                </>
+              )}
             </form>
           </div>
         </div>

@@ -299,7 +299,7 @@ def promo_template(block, channel):
 
 def tournament_template(t, channel):
     d = t.date
-    free = max((t.max_players or 0) - len(t.registrations or []), 0)
+    free = max((t.max_players or 0) - len(t.paid_registrations()), 0)
     details = [f"el {day_text(d)}"]
     if t.category:
         details.append(f"categoría {t.category.lower()}")
@@ -412,7 +412,7 @@ def club_ai_tournament():
         return jsonify({"error": "Torneo no encontrado"}), 404
 
     def prompt():
-        registered = len(tournament.registrations or [])
+        registered = len(tournament.paid_registrations())
         facts = (
             f"Torneo: {tournament.name}. Fecha: {day_text(tournament.date)}. Categoría: {tournament.category or 'sin indicar'}. "
             f"Nivel: {tournament.level or 'sin indicar'}. Precio por jugador: {euros(tournament.price)}. "

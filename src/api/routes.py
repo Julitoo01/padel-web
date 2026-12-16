@@ -24,7 +24,10 @@ from api.models import (
     TournamentRegistration,
     Ranking,
 )
-from api.payments import release_expired_holds, start_checkout, payments_available
+from api.payments import (
+    release_expired_holds, start_checkout, payments_available,
+    start_tournament_checkout, expire_checkout,
+)
 
 api = Blueprint("api", __name__)
 
@@ -137,8 +140,10 @@ def build_tournament_teams(tournament_id):
     se emparejan por nombre y, si no, con la inscripción creada justo después,
     que es como se guardan las dos de cada pareja.
     """
+    # Solo las parejas que han pagado entran en el cuadro
     registrations = (
         TournamentRegistration.query.filter_by(tournament_id=tournament_id)
+        .filter(TournamentRegistration.status != "pending_payment")
         .order_by(TournamentRegistration.id)
         .all()
     )
@@ -571,7 +576,7 @@ def get_my_profile():
     tournaments = []
     for registration in user.tournament_registrations:
         tournament = registration.tournament
-        if tournament is None:
+        if tournament is None or registration.status == "pending_payment":
             continue
         tournaments.append({
             "registration_id": registration.id,
@@ -1388,12 +1393,14 @@ def delete_class_reservation(reservation_id):
 
 @api.route("/tournaments", methods=["GET"])
 def get_tournaments():
+    release_expired_holds()
     tournaments = Tournament.query.all()
     return jsonify([tournament.serialize() for tournament in tournaments]), 200
 
 
 @api.route("/tournaments/<int:tournament_id>", methods=["GET"])
 def get_tournament(tournament_id):
+    release_expired_holds()
     tournament = Tournament.query.get(tournament_id)
 
     if tournament is None:
@@ -1505,8 +1512,13 @@ def close_tournament(tournament_id):
 
     if len(teams) < 2:
         return jsonify({
-            "error": "No hay suficientes parejas para cerrar el torneo y generar el cuadro"
+            "error": "No hay suficientes parejas pagadas para cerrar el torneo y generar el cuadro"
         }), 400
+
+    # Las parejas que estaban pagando se quedan fuera: se cierra su pago para que no se cobre
+    for registration in [r for r in tournament.registrations if r.status == "pending_payment"]:
+        expire_checkout(registration.payment_session_id)
+        db.session.delete(registration)
 
     bracket = seeded_tournament_bracket(teams)
 
@@ -1580,6 +1592,19 @@ def leave_tournament(tournament_id):
 
     if registration is None:
         return jsonify({"error": "No estás inscrito en este torneo"}), 404
+
+    if g.user.role != "admin" and registration.status != "pending_payment":
+        return jsonify({"error": "La inscripción ya está pagada. Para anularla, llama al club."}), 400
+
+    if registration.status == "pending_payment":
+        pending = TournamentRegistration.query.filter_by(
+            payment_session_id=registration.payment_session_id
+        ).all() if registration.payment_session_id else [registration]
+        expire_checkout(registration.payment_session_id)
+        for reg in pending:
+            db.session.delete(reg)
+        db.session.commit()
+        return jsonify({"message": "Inscripción anulada", "tournament": tournament.serialize()}), 200
 
     team = next(
         (t for t in build_tournament_teams(tournament_id) if user_id in (t["player_1_id"], t["player_2_id"])),
@@ -1817,6 +1842,23 @@ def join_tournament(tournament_id):
     if partner is None or partner.is_active is False:
         return jsonify({"error": "Esa pareja no tiene cuenta activa en el club"}), 404
 
+    release_expired_holds()
+
+    # Si esta misma pareja dejó un pago a medias, se descarta y se empieza de nuevo
+    stale = TournamentRegistration.query.filter(
+        TournamentRegistration.tournament_id == tournament_id,
+        TournamentRegistration.status == "pending_payment",
+        TournamentRegistration.user_id.in_([user_id, partner_id]),
+        TournamentRegistration.partner_id.in_([user_id, partner_id]),
+    ).all()
+    for reg in stale:
+        expire_checkout(reg.payment_session_id)
+        db.session.delete(reg)
+    if stale:
+        db.session.commit()
+        db.session.refresh(tournament)
+
+    # Las plazas que se están pagando también cuentan, para no vender de más
     current_registered = len(tournament.registrations)
 
     if current_registered + 2 > tournament.max_players:
@@ -1830,6 +1872,8 @@ def join_tournament(tournament_id):
     ).first()
 
     if existing_user_registration:
+        if existing_user_registration.status == "pending_payment":
+            return jsonify({"error": "Ya tienes una inscripción pendiente de pago en este torneo"}), 400
         return jsonify({
             "error": "Ya estás inscrito en este torneo"
         }), 400
@@ -1860,16 +1904,36 @@ def join_tournament(tournament_id):
         status="registered",
     )
 
-    db.session.add(user_registration)
-    db.session.add(partner_registration)
-    db.session.commit()
+    # Quien inscribe paga las dos plazas (precio por jugador x 2). Gratis si el
+    # torneo no tiene precio; el club (admin) puede apuntar a una pareja que paga en recepción.
+    amount = round(float(tournament.price or 0) * 2, 2)
+
+    if amount <= 0 or g.user.role == "admin":
+        db.session.add(user_registration)
+        db.session.add(partner_registration)
+        db.session.commit()
+        return jsonify({
+            "message": "Pareja inscrita correctamente",
+            "players": [user.serialize(), partner.serialize()],
+        }), 201
+
+    if not payments_available():
+        return jsonify({
+            "error": "La inscripción online no está disponible ahora mismo. Llama al club para inscribiros."
+        }), 503
+
+    try:
+        checkout_url = start_tournament_checkout(
+            [user_registration, partner_registration], tournament, g.user, amount
+        )
+    except stripe.error.StripeError as error:
+        print("Stripe error:", error)
+        return jsonify({"error": "No se pudo iniciar el pago. Inténtalo de nuevo."}), 502
 
     return jsonify({
-        "message": "Pareja inscrita correctamente",
-        "players": [
-            user.serialize(),
-            partner.serialize(),
-        ],
+        "message": "Paga para confirmar la inscripción",
+        "amount": amount,
+        "checkout_url": checkout_url,
     }), 201
 
 

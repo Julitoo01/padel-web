@@ -231,6 +231,10 @@ class Tournament(db.Model):
     def __repr__(self):
         return f"<Tournament {self.name}>"
 
+    def paid_registrations(self):
+        """Inscripciones confirmadas (pagadas o apuntadas por el club)."""
+        return [r for r in self.registrations or [] if r.status != "pending_payment"]
+
     def serialize(self):
         return {
             "id": self.id,
@@ -239,8 +243,12 @@ class Tournament(db.Model):
             "category": self.category,
             "level": self.level,
             "max_players": self.max_players,
-            "registered_players": len(self.registrations) if self.registrations else 0,
+            # Solo cuentan las inscripciones pagadas; las que están pagándose
+            # guardan su plaza unos minutos (pending_players) pero no salen en el cuadro
+            "registered_players": len(self.paid_registrations()),
+            "pending_players": len(self.registrations or []) - len(self.paid_registrations()),
             "player_ids": [r.user_id for r in self.registrations or []],
+            "pending_player_ids": [r.user_id for r in self.registrations or [] if r.status == "pending_payment"],
             "price": self.price,
             "status": self.status,
             "description": self.description,
@@ -271,7 +279,11 @@ class TournamentRegistration(db.Model):
     partner_name = db.Column(db.String(120), nullable=True)
     # Compañero de pareja (el nombre puede cambiar o repetirse; el id no)
     partner_id = db.Column(db.Integer, nullable=True)
+    # pending_payment: la plaza se guarda hasta hold_expires_at; registered: pagada
     status = db.Column(db.String(50), default="registered")
+    hold_expires_at = db.Column(db.DateTime, nullable=True)
+    payment_session_id = db.Column(db.String(255), nullable=True, index=True)
+    amount_paid = db.Column(db.Float, nullable=True)
 
     def __repr__(self):
         return f"<TournamentRegistration {self.id}>"

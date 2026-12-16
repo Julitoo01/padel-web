@@ -28,7 +28,13 @@ export const PaymentSuccess = () => {
         const data = await response.json().catch(() => ({}));
         if (!response.ok) throw new Error(data.error || "No se pudo confirmar el pago");
 
-        setState({ status: "ok", label: data.label, price: data.reservation?.price });
+        setState({
+          status: "ok",
+          kind: data.kind || "court",
+          label: data.label,
+          players: data.players,
+          price: data.kind === "tournament" ? data.amount : data.reservation?.price,
+        });
       } catch (error) {
         setState({ status: "error", message: error.message || "No se pudo confirmar el pago" });
       }
@@ -49,7 +55,17 @@ export const PaymentSuccess = () => {
             </>
           )}
 
-          {state.status === "ok" && (
+          {state.status === "ok" && state.kind === "tournament" && (
+            <>
+              <h1 className="h3">Inscripción confirmada</h1>
+              {state.label && <p className="fs-5 fw-semibold mb-1">{state.label}</p>}
+              {state.players && <p className="mb-1">{state.players}</p>}
+              {state.price !== undefined && <p className="text-muted">Pagado: {formatEuros(state.price)}</p>}
+              <p className="text-muted">Ya estáis en la lista. El cuadro se publica al cerrar las inscripciones.</p>
+            </>
+          )}
+
+          {state.status === "ok" && state.kind !== "tournament" && (
             <>
               <h1 className="h3">Reserva confirmada</h1>
               {state.label && <p className="fs-5 fw-semibold mb-1">{state.label}</p>}
@@ -60,19 +76,32 @@ export const PaymentSuccess = () => {
 
           {state.status === "error" && (
             <>
-              <h1 className="h3">La reserva no está confirmada</h1>
+              <h1 className="h3">El pago no está confirmado</h1>
               <p className="text-muted">{state.message}</p>
             </>
           )}
 
           {state.status !== "loading" && (
             <div className="d-flex justify-content-center gap-2 mt-4 flex-wrap">
-              <Link to="/courts" className="btn pw-btn-accent">
-                {state.status === "ok" ? "Reservar otra pista" : "Volver a reservar"}
-              </Link>
-              <Link to="/tournaments" className="btn btn-outline-secondary">
-                Ver torneos
-              </Link>
+              {state.kind === "tournament" ? (
+                <>
+                  <Link to="/tournaments" className="btn pw-btn-accent">
+                    Ver torneos
+                  </Link>
+                  <Link to="/courts" className="btn btn-outline-secondary">
+                    Reservar pista
+                  </Link>
+                </>
+              ) : (
+                <>
+                  <Link to="/courts" className="btn pw-btn-accent">
+                    {state.status === "ok" ? "Reservar otra pista" : "Volver a reservar"}
+                  </Link>
+                  <Link to="/tournaments" className="btn btn-outline-secondary">
+                    Ver torneos
+                  </Link>
+                </>
+              )}
             </div>
           )}
         </div>

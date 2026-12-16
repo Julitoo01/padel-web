@@ -152,7 +152,7 @@ def tournament_rows(first, last):
         "date": t.date.isoformat(),
         "day": f"{DAY_SHORT[t.date.weekday()]} {t.date.day}/{t.date.month}",
         "level": t.level or t.category or "",
-        "players": len(t.registrations or []),
+        "players": len(t.paid_registrations()),
         "max_players": t.max_players,
         "status": status_text.get(t.status, t.status or ""),
     } for t in rows]
