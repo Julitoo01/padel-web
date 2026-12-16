@@ -48,21 +48,32 @@ export const authHeaders = () => {
   };
 };
 
-// fetch a /api con la sesión. Devuelve el JSON o lanza un Error con el mensaje del servidor.
-export const api = async (path, { method = "GET", body } = {}) => {
-  const response = await fetch(`${backendUrl}${path}`, {
-    method,
-    headers: authHeaders(),
-    ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
-  });
+export const NETWORK_ERROR =
+  "No hay conexión con el club en este momento. Revisa tu conexión e inténtalo de nuevo.";
+
+const SERVER_ERROR = "El servidor no responde. Inténtalo de nuevo en unos minutos.";
+
+// fetch a /api con la sesión. Devuelve el JSON o lanza un Error con un mensaje claro en español.
+export const api = async (path, { method = "GET", body, auth = true } = {}) => {
+  let response;
+  try {
+    response = await fetch(`${backendUrl}${path}`, {
+      method,
+      headers: auth ? authHeaders() : { "Content-Type": "application/json" },
+      ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+    });
+  } catch {
+    throw new Error(NETWORK_ERROR);
+  }
   const data = await response.json().catch(() => ({}));
 
-  if (response.status === 401 || response.status === 422) {
+  if (auth && getToken() && (response.status === 401 || response.status === 422)) {
     // Token caducado o no válido: se cierra la sesión para poder entrar de nuevo
-    if (getToken()) clearSession();
-    throw new Error(data.error || "Tu sesión ha caducado. Vuelve a iniciar sesión.");
+    clearSession();
+    throw new Error("Tu sesión ha caducado. Vuelve a iniciar sesión.");
   }
   if (!response.ok) {
+    if (response.status >= 500 && !data.error) throw new Error(SERVER_ERROR);
     throw new Error(data.error || data.msg || "No se pudo completar la acción");
   }
   return data;

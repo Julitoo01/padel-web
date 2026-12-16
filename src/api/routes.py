@@ -419,7 +419,7 @@ def register():
     data = request.get_json()
 
     if not data:
-        return jsonify({"error": "Missing JSON body"}), 400
+        return jsonify({"error": "Faltan datos en la petición"}), 400
 
     email = (data.get("email") or "").strip().lower()
     password = data.get("password") or ""
@@ -468,7 +468,7 @@ def register():
     access_token = create_access_token(identity=str(user.id))
 
     return jsonify({
-        "message": "User registered successfully",
+        "message": "Cuenta creada",
         "token": access_token,
         "user": user.serialize(),
     }), 201
@@ -479,16 +479,16 @@ def login():
     data = request.get_json()
 
     if not data:
-        return jsonify({"error": "Missing JSON body"}), 400
+        return jsonify({"error": "Faltan datos en la petición"}), 400
 
     email = (data.get("email") or "").strip().lower()
     password = data.get("password") or ""
 
     if not email:
-        return jsonify({"error": "Email is required"}), 400
+        return jsonify({"error": "Escribe tu email"}), 400
 
     if not password:
-        return jsonify({"error": "Password is required"}), 400
+        return jsonify({"error": "Escribe tu contraseña"}), 400
 
     user = User.query.filter(db.func.lower(User.email) == email).first()
 
@@ -503,7 +503,7 @@ def login():
     access_token = create_access_token(identity=str(user.id))
 
     return jsonify({
-        "message": "Login successful",
+        "message": "Sesión iniciada",
         "token": access_token,
         "user": user.serialize(),
     }), 200
@@ -520,7 +520,7 @@ def get_my_profile():
     user = current_user_from_token()
 
     if user is None:
-        return jsonify({"error": "User not found"}), 404
+        return jsonify({"error": "No se encontró el usuario"}), 404
 
     # Quita las reservas sin pagar que ya caducaron antes de enseñarlas
     release_expired_holds()
@@ -635,7 +635,7 @@ def get_user(user_id):
     user = User.query.get(user_id)
 
     if user is None:
-        return jsonify({"error": "User not found"}), 404
+        return jsonify({"error": "No se encontró el usuario"}), 404
 
     return jsonify(user.serialize()), 200
 
@@ -646,18 +646,18 @@ def create_user():
     data = request.get_json()
 
     if not data:
-        return jsonify({"error": "Missing JSON body"}), 400
+        return jsonify({"error": "Faltan datos en la petición"}), 400
 
     if not data.get("email"):
-        return jsonify({"error": "email is required"}), 400
+        return jsonify({"error": "Escribe tu email"}), 400
 
     if not data.get("password"):
-        return jsonify({"error": "password is required"}), 400
+        return jsonify({"error": "Escribe una contraseña"}), 400
 
     existing_user = User.query.filter_by(email=data.get("email")).first()
 
     if existing_user:
-        return jsonify({"error": "User already exists"}), 400
+        return jsonify({"error": "Ya hay una cuenta con ese email"}), 400
 
     hashed_password = generate_password_hash(data.get("password"))
 
@@ -698,12 +698,12 @@ def update_user(user_id):
     user = User.query.get(user_id)
 
     if user is None:
-        return jsonify({"error": "User not found"}), 404
+        return jsonify({"error": "No se encontró el usuario"}), 404
 
     data = request.get_json()
 
     if not data:
-        return jsonify({"error": "Missing JSON body"}), 400
+        return jsonify({"error": "Faltan datos en la petición"}), 400
 
     new_email = (data.get("email") or user.email).strip().lower()
     if new_email != (user.email or "").lower():
@@ -738,7 +738,7 @@ def delete_user(user_id):
     user = User.query.get(user_id)
 
     if user is None:
-        return jsonify({"error": "User not found"}), 404
+        return jsonify({"error": "No se encontró el usuario"}), 404
 
     ranking_player = Ranking.query.filter_by(user_id=user_id).first()
 
@@ -748,7 +748,7 @@ def delete_user(user_id):
     db.session.delete(user)
     db.session.commit()
 
-    return jsonify({"message": "User deleted successfully"}), 200
+    return jsonify({"message": "Usuario eliminado"}), 200
 
 
 # -------------------------
@@ -766,7 +766,7 @@ def get_court(court_id):
     court = Court.query.get(court_id)
 
     if court is None:
-        return jsonify({"error": "Court not found"}), 404
+        return jsonify({"error": "No se encontró la pista"}), 404
 
     return jsonify(court.serialize()), 200
 
@@ -797,7 +797,7 @@ def get_court_availability(court_id):
     court = Court.query.get(court_id)
 
     if court is None:
-        return jsonify({"error": "Court not found"}), 404
+        return jsonify({"error": "No se encontró la pista"}), 404
 
     selected_date_param = request.args.get("date")
 
@@ -894,10 +894,10 @@ def create_court():
     data = request.get_json()
 
     if not data:
-        return jsonify({"error": "Missing JSON body"}), 400
+        return jsonify({"error": "Faltan datos en la petición"}), 400
 
     if not data.get("name"):
-        return jsonify({"error": "Court name is required"}), 400
+        return jsonify({"error": "Indica el nombre de la pista"}), 400
 
     court = Court(
         name=data.get("name"),
@@ -918,12 +918,12 @@ def update_court(court_id):
     court = Court.query.get(court_id)
 
     if court is None:
-        return jsonify({"error": "Court not found"}), 404
+        return jsonify({"error": "No se encontró la pista"}), 404
 
     data = request.get_json()
 
     if not data:
-        return jsonify({"error": "Missing JSON body"}), 400
+        return jsonify({"error": "Faltan datos en la petición"}), 400
 
     court.name = data.get("name", court.name)
     court.court_type = data.get("court_type", court.court_type)
@@ -941,12 +941,12 @@ def delete_court(court_id):
     court = Court.query.get(court_id)
 
     if court is None:
-        return jsonify({"error": "Court not found"}), 404
+        return jsonify({"error": "No se encontró la pista"}), 404
 
     db.session.delete(court)
     db.session.commit()
 
-    return jsonify({"message": "Court deleted successfully"}), 200
+    return jsonify({"message": "Pista eliminada"}), 200
 
 
 # -------------------------
@@ -972,7 +972,7 @@ def create_court_reservation():
     data = request.get_json()
 
     if not data:
-        return jsonify({"error": "Missing JSON body"}), 400
+        return jsonify({"error": "Faltan datos en la petición"}), 400
 
     required_fields = ["court_id", "date", "start_time", "end_time"]
 
@@ -985,10 +985,10 @@ def create_court_reservation():
     court = Court.query.get(data.get("court_id"))
 
     if court is None:
-        return jsonify({"error": "Court not found"}), 404
+        return jsonify({"error": "No se encontró la pista"}), 404
 
     if not court.is_active:
-        return jsonify({"error": "Court is not active"}), 400
+        return jsonify({"error": "Esta pista no está disponible ahora mismo"}), 400
 
     reservation_date = parse_date(data.get("date"))
     start_time = parse_time(data.get("start_time"))
@@ -1098,7 +1098,7 @@ def delete_court_reservation(reservation_id):
     reservation = CourtReservation.query.get(reservation_id)
 
     if reservation is None:
-        return jsonify({"error": "Reservation not found"}), 404
+        return jsonify({"error": "No se encontró la reserva"}), 404
 
     if g.user.role != "admin" and reservation.user_id != g.user.id:
         return jsonify({"error": "No puedes borrar una reserva de otra persona"}), 403
@@ -1109,7 +1109,7 @@ def delete_court_reservation(reservation_id):
     db.session.delete(reservation)
     db.session.commit()
 
-    return jsonify({"message": "Reservation deleted successfully"}), 200
+    return jsonify({"message": "Reserva eliminada"}), 200
 
 
 # -------------------------
@@ -1127,7 +1127,7 @@ def get_coach(coach_id):
     coach = Coach.query.get(coach_id)
 
     if coach is None:
-        return jsonify({"error": "Coach not found"}), 404
+        return jsonify({"error": "No se encontró el profesor"}), 404
 
     return jsonify(coach.serialize()), 200
 
@@ -1137,7 +1137,7 @@ def get_coach_availability(coach_id):
     coach = Coach.query.get(coach_id)
 
     if coach is None:
-        return jsonify({"error": "Coach not found"}), 404
+        return jsonify({"error": "No se encontró el profesor"}), 404
 
     selected_date_param = request.args.get("date")
 
@@ -1218,10 +1218,10 @@ def create_coach():
     data = request.get_json()
 
     if not data:
-        return jsonify({"error": "Missing JSON body"}), 400
+        return jsonify({"error": "Faltan datos en la petición"}), 400
 
     if not data.get("name"):
-        return jsonify({"error": "Coach name is required"}), 400
+        return jsonify({"error": "Indica el nombre del profesor"}), 400
 
     coach = Coach(
         name=data.get("name"),
@@ -1244,12 +1244,12 @@ def update_coach(coach_id):
     coach = Coach.query.get(coach_id)
 
     if coach is None:
-        return jsonify({"error": "Coach not found"}), 404
+        return jsonify({"error": "No se encontró el profesor"}), 404
 
     data = request.get_json()
 
     if not data:
-        return jsonify({"error": "Missing JSON body"}), 400
+        return jsonify({"error": "Faltan datos en la petición"}), 400
 
     coach.name = data.get("name", coach.name)
     coach.bio = data.get("bio", coach.bio)
@@ -1269,12 +1269,12 @@ def delete_coach(coach_id):
     coach = Coach.query.get(coach_id)
 
     if coach is None:
-        return jsonify({"error": "Coach not found"}), 404
+        return jsonify({"error": "No se encontró el profesor"}), 404
 
     db.session.delete(coach)
     db.session.commit()
 
-    return jsonify({"message": "Coach deleted successfully"}), 200
+    return jsonify({"message": "Profesor eliminado"}), 200
 
 
 # -------------------------
@@ -1294,7 +1294,7 @@ def create_class_reservation():
     data = request.get_json()
 
     if not data:
-        return jsonify({"error": "Missing JSON body"}), 400
+        return jsonify({"error": "Faltan datos en la petición"}), 400
 
     required_fields = [
         "coach_id",
@@ -1313,7 +1313,7 @@ def create_class_reservation():
     coach = Coach.query.get(data.get("coach_id"))
 
     if coach is None:
-        return jsonify({"error": "Coach not found"}), 404
+        return jsonify({"error": "No se encontró el profesor"}), 404
 
     class_date = parse_date(data.get("date"))
     start_time = parse_time(data.get("start_time"))
@@ -1371,7 +1371,7 @@ def delete_class_reservation(reservation_id):
     reservation = ClassReservation.query.get(reservation_id)
 
     if reservation is None:
-        return jsonify({"error": "Class reservation not found"}), 404
+        return jsonify({"error": "No se encontró la reserva de clase"}), 404
 
     if g.user.role != "admin" and reservation.user_id != g.user.id:
         return jsonify({"error": "No puedes borrar una reserva de otra persona"}), 403
@@ -1379,7 +1379,7 @@ def delete_class_reservation(reservation_id):
     db.session.delete(reservation)
     db.session.commit()
 
-    return jsonify({"message": "Class reservation deleted successfully"}), 200
+    return jsonify({"message": "Reserva de clase eliminada"}), 200
 
 
 # -------------------------
@@ -1397,7 +1397,7 @@ def get_tournament(tournament_id):
     tournament = Tournament.query.get(tournament_id)
 
     if tournament is None:
-        return jsonify({"error": "Tournament not found"}), 404
+        return jsonify({"error": "Torneo no encontrado"}), 404
 
     return jsonify(tournament.serialize()), 200
 
@@ -1408,7 +1408,7 @@ def create_tournament():
     data = request.get_json()
 
     if not data:
-        return jsonify({"error": "Missing JSON body"}), 400
+        return jsonify({"error": "Faltan datos en la petición"}), 400
 
     required_fields = ["name", "date", "max_players"]
 
@@ -1444,12 +1444,12 @@ def update_tournament(tournament_id):
     tournament = Tournament.query.get(tournament_id)
 
     if tournament is None:
-        return jsonify({"error": "Tournament not found"}), 404
+        return jsonify({"error": "Torneo no encontrado"}), 404
 
     data = request.get_json()
 
     if not data:
-        return jsonify({"error": "Missing JSON body"}), 400
+        return jsonify({"error": "Faltan datos en la petición"}), 400
 
     if tournament.status == "closed":
         return jsonify({
@@ -1492,11 +1492,11 @@ def close_tournament(tournament_id):
     tournament = Tournament.query.get(tournament_id)
 
     if tournament is None:
-        return jsonify({"error": "Tournament not found"}), 404
+        return jsonify({"error": "Torneo no encontrado"}), 404
 
     if tournament.status == "closed" and tournament.bracket:
         return jsonify({
-            "message": "Tournament already closed. Bracket already generated.",
+            "message": "Las inscripciones ya estaban cerradas y el cuadro ya está hecho.",
             "tournament": tournament.serialize(),
             "bracket": tournament.bracket,
         }), 200
@@ -1540,7 +1540,7 @@ def reopen_tournament(tournament_id):
     tournament = Tournament.query.get(tournament_id)
 
     if tournament is None:
-        return jsonify({"error": "Tournament not found"}), 404
+        return jsonify({"error": "Torneo no encontrado"}), 404
 
     if bracket_has_results(tournament.bracket):
         return jsonify({"error": "El cuadro ya tiene resultados; no se pueden reabrir las inscripciones"}), 409
@@ -1564,7 +1564,7 @@ def leave_tournament(tournament_id):
     tournament = Tournament.query.get(tournament_id)
 
     if tournament is None:
-        return jsonify({"error": "Tournament not found"}), 404
+        return jsonify({"error": "Torneo no encontrado"}), 404
 
     if tournament.status != "open":
         return jsonify({"error": "Las inscripciones ya están cerradas. Llama al club."}), 400
@@ -1601,7 +1601,7 @@ def get_tournament_bracket(tournament_id):
     tournament = Tournament.query.get(tournament_id)
 
     if tournament is None:
-        return jsonify({"error": "Tournament not found"}), 404
+        return jsonify({"error": "Torneo no encontrado"}), 404
 
     if tournament.status != "closed":
         return jsonify({
@@ -1637,7 +1637,7 @@ def update_bracket_match_winner(tournament_id, match_id):
     data = request.get_json()
 
     if not data:
-        return jsonify({"error": "Missing JSON body"}), 400
+        return jsonify({"error": "Faltan datos en la petición"}), 400
 
     winner_team_id = data.get("winner_team_id")
     sets = None
@@ -1654,7 +1654,7 @@ def update_bracket_match_winner(tournament_id, match_id):
     tournament = Tournament.query.get(tournament_id)
 
     if tournament is None:
-        return jsonify({"error": "Tournament not found"}), 404
+        return jsonify({"error": "Torneo no encontrado"}), 404
 
     if tournament.status != "closed":
         return jsonify({
@@ -1683,7 +1683,7 @@ def update_bracket_match_winner(tournament_id, match_id):
             break
 
     if current_match is None:
-        return jsonify({"error": "Match not found in bracket"}), 404
+        return jsonify({"error": "No se encontró ese partido en el cuadro"}), 404
 
     team_1 = current_match.get("team_1")
     team_2 = current_match.get("team_2")
@@ -1766,7 +1766,7 @@ def delete_tournament(tournament_id):
     tournament = Tournament.query.get(tournament_id)
 
     if tournament is None:
-        return jsonify({"error": "Tournament not found"}), 404
+        return jsonify({"error": "Torneo no encontrado"}), 404
 
     # Libera las pistas que el cuadro tenía bloqueadas
     free_tournament_courts(tournament)
@@ -1802,7 +1802,7 @@ def join_tournament(tournament_id):
     tournament = Tournament.query.get(tournament_id)
 
     if tournament is None:
-        return jsonify({"error": "Tournament not found"}), 404
+        return jsonify({"error": "Torneo no encontrado"}), 404
 
     if tournament.status != "open":
         return jsonify({"error": "Las inscripciones de este torneo están cerradas"}), 400
@@ -1810,7 +1810,7 @@ def join_tournament(tournament_id):
     user = User.query.get(user_id)
 
     if user is None:
-        return jsonify({"error": "User not found"}), 404
+        return jsonify({"error": "No se encontró el usuario"}), 404
 
     partner = User.query.get(partner_id)
 
@@ -1940,20 +1940,20 @@ def create_ranking_player():
     data = request.get_json()
 
     if not data:
-        return jsonify({"error": "Missing JSON body"}), 400
+        return jsonify({"error": "Faltan datos en la petición"}), 400
 
     if not data.get("user_id"):
-        return jsonify({"error": "user_id is required"}), 400
+        return jsonify({"error": "Falta el jugador"}), 400
 
     user = User.query.get(data.get("user_id"))
 
     if user is None:
-        return jsonify({"error": "User not found"}), 404
+        return jsonify({"error": "No se encontró el usuario"}), 404
 
     existing_ranking = Ranking.query.filter_by(user_id=data.get("user_id")).first()
 
     if existing_ranking:
-        return jsonify({"error": "User already exists in ranking"}), 400
+        return jsonify({"error": "Este jugador ya está en el ranking"}), 400
 
     ranking_player = Ranking(
         user_id=data.get("user_id"),
@@ -1993,7 +1993,7 @@ def sync_ranking():
     db.session.commit()
 
     return jsonify({
-        "message": "Ranking synced successfully",
+        "message": "Ranking actualizado",
         "created": created,
     }), 200
 
@@ -2004,7 +2004,7 @@ def reset_ranking():
     data = request.get_json()
 
     if not data:
-        return jsonify({"error": "Missing JSON body"}), 400
+        return jsonify({"error": "Faltan datos en la petición"}), 400
 
     ranking_players = Ranking.query.all()
 
@@ -2027,12 +2027,12 @@ def update_ranking_player(ranking_id):
     ranking_player = Ranking.query.get(ranking_id)
 
     if ranking_player is None:
-        return jsonify({"error": "Ranking player not found"}), 404
+        return jsonify({"error": "No se encontró el jugador en el ranking"}), 404
 
     data = request.get_json()
 
     if not data:
-        return jsonify({"error": "Missing JSON body"}), 400
+        return jsonify({"error": "Faltan datos en la petición"}), 400
 
     ranking_player.points = 0
     ranking_player.matches_played = data.get(
@@ -2053,12 +2053,12 @@ def delete_ranking_player(ranking_id):
     ranking_player = Ranking.query.get(ranking_id)
 
     if ranking_player is None:
-        return jsonify({"error": "Ranking player not found"}), 404
+        return jsonify({"error": "No se encontró el jugador en el ranking"}), 404
 
     db.session.delete(ranking_player)
     db.session.commit()
 
-    return jsonify({"message": "Ranking player deleted successfully"}), 200
+    return jsonify({"message": "Jugador eliminado del ranking"}), 200
 
 # -------------------------
 # MATCH RESULTS
@@ -2074,7 +2074,7 @@ def upload_match_result():
     data = request.get_json()
 
     if not data:
-        return jsonify({"error": "Missing JSON body"}), 400
+        return jsonify({"error": "Faltan datos en la petición"}), 400
 
     required_fields = [
         "team1_drive_id",

@@ -1,5 +1,8 @@
 import { useEffect, useState } from "react";
 import { PageHeader } from "../components/PageHeader";
+import { EmptyState, ErrorState, Loading } from "../components/Status";
+import { usePageTitle } from "../hooks/usePageTitle";
+import { api } from "../session";
 
 const getInitials = (name = "") =>
   name
@@ -10,34 +13,29 @@ const getInitials = (name = "") =>
     .join("");
 
 export const Classes = () => {
+  usePageTitle("Clases y profesores");
   const [coaches, setCoaches] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  const backendUrl = import.meta.env.VITE_BACKEND_URL || "";
   const clubPhone = import.meta.env.VITE_CLUB_PHONE || "";
 
+  const getCoaches = async () => {
+    try {
+      setLoading(true);
+      setError("");
+      const data = await api("/api/coaches", { auth: false });
+      setCoaches(data.filter((coach) => coach.is_active !== false));
+    } catch (err) {
+      setError(err.message || "No se pudieron cargar los profesores");
+    } finally {
+      setLoading(false);
+    }
+  };
+
   useEffect(() => {
-    const getCoaches = async () => {
-      try {
-        const response = await fetch(`${backendUrl}/api/coaches`);
-
-        if (!response.ok) {
-          throw new Error("Error al cargar los profesores");
-        }
-
-        const data = await response.json();
-        setCoaches(data.filter((coach) => coach.is_active !== false));
-      } catch (err) {
-        console.error(err);
-        setError("No se pudieron cargar los profesores");
-      } finally {
-        setLoading(false);
-      }
-    };
-
     getCoaches();
-  }, [backendUrl]);
+  }, []);
 
   return (
     <div className="pw-page">
@@ -45,7 +43,7 @@ export const Classes = () => {
         eyebrow="Escuela"
         title="Clases"
         actions={
-          <div className="pw-contact">
+          <div className="pw-contact" data-tour="classes-phone">
             <span className="pw-contact-label">Para reservar una clase, llama al club</span>
             {clubPhone ? (
               <a href={`tel:${clubPhone.replace(/\s/g, "")}`} className="btn btn-success">
@@ -65,12 +63,14 @@ export const Classes = () => {
           <h2>Profesores</h2>
         </div>
 
-      {error && <div className="alert alert-danger">{error}</div>}
+      {error && <ErrorState message={error} onRetry={getCoaches} />}
 
       {loading ? (
-        <p className="text-muted">Cargando profesores...</p>
-      ) : coaches.length === 0 && !error ? (
-        <p className="text-muted">Todavía no hay profesores publicados.</p>
+        <Loading text="Cargando profesores…" />
+      ) : error ? null : coaches.length === 0 ? (
+        <EmptyState icon="fa-user-group" title="Pronto publicaremos a los profesores">
+          Mientras tanto, llama al club y te contamos horarios y niveles de las clases.
+        </EmptyState>
       ) : (
         <div className="row g-3">
           {coaches.map((coach) => (

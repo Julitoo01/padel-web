@@ -170,7 +170,7 @@ def assistant_chat():
     data = request.get_json(silent=True) or {}
     message = (data.get("message") or "").strip()[:MAX_MESSAGE_LENGTH]
     if not message:
-        return jsonify({"error": "message is required"}), 400
+        return jsonify({"error": "Escribe un mensaje"}), 400
 
     history = []
     for item in (data.get("history") or [])[-MAX_HISTORY:]:

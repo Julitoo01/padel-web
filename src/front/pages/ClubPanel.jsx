@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { TournamentPlanner } from "../components/TournamentPlanner";
 import { ClubReport, Delta } from "../components/ClubReport";
 import "../assistant/club-panel.css";
+import { usePageTitle } from "../hooks/usePageTitle";
 
 const pad = (n) => `${n}`.padStart(2, "0");
 const toISO = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -148,6 +149,7 @@ const ChannelPicker = ({ value, onChange }) => (
 // ---------- Página ----------
 
 export const ClubPanel = () => {
+  usePageTitle("Panel del club");
   const backendUrl = import.meta.env.VITE_BACKEND_URL || "";
   const user = getUser();
   const isAdmin = user?.role === "admin";

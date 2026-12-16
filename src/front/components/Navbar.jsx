@@ -46,7 +46,7 @@ export const Navbar = () => {
           PadelWeb
         </Link>
 
-        <ul className="pw-nav-links">
+        <ul className="pw-nav-links" data-tour="menu">
           {navItems.map((item) => (
             <li key={item.to}>
               <NavLink className="pw-nav-link" to={item.to}>
@@ -67,7 +67,7 @@ export const Navbar = () => {
 
           {user ? (
             <>
-              <NavLink className="pw-nav-link" to="/perfil">
+              <NavLink className="pw-nav-link" to="/perfil" data-tour="perfil">
                 <i className="fa-regular fa-user me-1" aria-hidden="true"></i>
                 Hola, {user.name || user.email}
               </NavLink>

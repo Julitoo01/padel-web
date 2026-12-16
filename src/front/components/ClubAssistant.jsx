@@ -77,6 +77,13 @@ export const ClubAssistant = () => {
   const [busy, setBusy] = useState(false);
   const [aiMode, setAiMode] = useState(false);
 
+  // Otras páginas (por ejemplo la guía de bienvenida) pueden abrir el chat
+  useEffect(() => {
+    const openChat = () => setOpen(true);
+    window.addEventListener("pw-open-assistant", openChat);
+    return () => window.removeEventListener("pw-open-assistant", openChat);
+  }, []);
+
   const listRef = useRef(null);
   const inputRef = useRef(null);
 
@@ -339,6 +346,7 @@ export const ClubAssistant = () => {
       <button
         type="button"
         className="pw-assistant-launcher"
+        data-tour="chat"
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
         aria-label={open ? "Cerrar asistente" : "Abrir asistente de reservas"}
