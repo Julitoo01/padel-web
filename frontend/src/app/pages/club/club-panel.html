@@ -1,0 +1,193 @@
+<div class="pw-club">
+  <div class="pw-club-head">
+    <div class="container">
+      <div class="pw-club-title">
+        <div>
+          <span class="pw-eyebrow">Gestión del club</span>
+          <h1>Panel del club</h1>
+        </div>
+        <span class="pw-club-meta">{{ courts().length || 6 }} pistas · A Coruña · {{ session.user()?.name || 'Administrador' }}</span>
+      </div>
+      <nav class="pw-tabs" role="tablist" aria-label="Secciones del panel">
+        @for (t of tabs; track t.id) {
+          <button type="button" role="tab" [attr.aria-selected]="tab() === t.id" [class.is-active]="tab() === t.id" (click)="tab.set(t.id)">
+            {{ t.label }}
+          </button>
+        }
+      </nav>
+    </div>
+  </div>
+
+  <div class="container py-4 py-lg-5">
+    @if (error()) {
+      <div class="alert alert-warning">{{ error() }}</div>
+    }
+
+    @switch (tab()) {
+      @case ('informe') {
+        <app-club-report />
+      }
+
+      @case ('hoy') {
+        <div class="pw-toolbar">
+          <div class="pw-stepper">
+            <button type="button" class="btn btn-sm btn-outline-secondary" (click)="changeDay(-1)" aria-label="Día anterior">‹</button>
+            <div class="pw-stepper-label">
+              <strong>{{ capital(day() | dayLabel: { weekday: 'long', day: 'numeric', month: 'long' }) }}</strong>
+              <span>{{ day() === today ? 'Hoy' : 'Jornada de 16:00 a 02:30' }}</span>
+            </div>
+            <button type="button" class="btn btn-sm btn-outline-secondary" (click)="changeDay(1)" aria-label="Día siguiente">›</button>
+          </div>
+          <div class="pw-club-day">
+            <input type="date" class="form-control form-control-sm" [value]="day()" (change)="pickDay($any($event.target).value)" aria-label="Elegir día" />
+            @if (day() !== today) {
+              <button type="button" class="btn btn-sm btn-outline-secondary" (click)="day.set(today)">Hoy</button>
+            }
+          </div>
+        </div>
+
+        @if (!data() && !error()) {
+          <p class="text-muted">Cargando…</p>
+        }
+        @if (data()?.today; as today) {
+          <div class="pw-kpis">
+            <div class="pw-kpi">
+              <span class="pw-kpi-label">Ocupación</span>
+              <span class="pw-kpi-value">{{ pct(today.occupancy) }}</span>
+              @if (deltas()?.occupancy) {
+                <app-delta [value]="deltas()!.occupancy" />
+              } @else {
+                <span class="pw-delta">{{ today.booked_hours }} de {{ today.capacity_hours }} h de pista</span>
+              }
+            </div>
+            <div class="pw-kpi">
+              <span class="pw-kpi-label">Reservas pagadas</span>
+              <span class="pw-kpi-value">{{ today.bookings }}</span>
+              <app-delta [value]="deltas()?.bookings ?? null" />
+            </div>
+            <div class="pw-kpi">
+              <span class="pw-kpi-label">Ingresos</span>
+              <span class="pw-kpi-value">{{ euros(today.revenue) }}</span>
+              <app-delta [value]="deltas()?.revenue ?? null" />
+            </div>
+            <div class="pw-kpi">
+              <span class="pw-kpi-label">Pendientes de pago</span>
+              <span class="pw-kpi-value">{{ today.pending_payment }}</span>
+              <span class="pw-delta">Pistas guardadas 35 min mientras pagan</span>
+            </div>
+          </div>
+
+          <div class="row g-4 mt-1">
+            <div class="col-lg-7">
+              <section class="pw-panel h-100">
+                <header class="pw-panel-head">
+                  <h2>Pistas ocupadas por media hora</h2>
+                  <p>Reservas pagadas · {{ today.courts }} pistas</p>
+                </header>
+                <app-occupancy-chart [units]="today.by_unit" [courts]="today.courts" />
+              </section>
+            </div>
+            <div class="col-lg-5">
+              <section class="pw-panel h-100">
+                <header class="pw-panel-head">
+                  <h2>Resumen del día</h2>
+                  <p>Un párrafo para el encargado con lo importante y qué hacer.</p>
+                </header>
+                @if (!summary()) {
+                  <button type="button" class="btn pw-btn-accent" [disabled]="busy() === 'summary'" (click)="generateSummary()">
+                    {{ busy() === 'summary' ? 'Redactando…' : 'Generar resumen' }}
+                  </button>
+                }
+                <app-generated-text [result]="summary()" (textChange)="edit('summary', $event)" />
+              </section>
+            </div>
+          </div>
+        }
+      }
+
+      @case ('promos') {
+        @if (data()?.weak_hours; as weak) {
+          <section class="pw-panel">
+            <header class="pw-panel-head">
+              <h2>Horas flojas</h2>
+              <p>
+                {{ weak.mode === 'pattern'
+                  ? 'Franjas con 2 pistas ocupadas o menos de media en las últimas 4 semanas, con una promoción sugerida.'
+                  : 'Todavía no hay historial: estas son las franjas con más pistas libres en los próximos 7 días.' }}
+              </p>
+            </header>
+            @if (weak.blocks.length === 0) {
+              <p class="mb-0">No hay franjas flojas.</p>
+            } @else {
+              <div class="pw-weak-head" aria-hidden="true">
+                <span>Franja</span><span>Ocupación</span><span>Promoción sugerida</span><span></span>
+              </div>
+            }
+            <ul class="pw-weak">
+              @for (b of weak.blocks; track b.when + '-' + b.from; let i = $index) {
+                <li>
+                  <div class="pw-weak-row">
+                    <strong>{{ b.when }} de {{ b.from }} a {{ b.to }}</strong>
+                    <span class="pw-weak-occ">
+                      <span class="pw-meter" aria-hidden="true"><span [style.width.%]="b.occupancy * 100 < 2 ? 2 : b.occupancy * 100"></span></span>
+                      {{ pct(b.occupancy) }}
+                    </span>
+                    <span><b>{{ b.promo.title }}</b> · {{ b.promo.offer }}</span>
+                    <button type="button" class="btn btn-sm btn-outline-secondary" (click)="togglePromo(i)">
+                      {{ promoIndex() === i ? 'Cerrar' : 'Redactar anuncio' }}
+                    </button>
+                  </div>
+                  @if (promoIndex() === i) {
+                    <div class="pw-weak-editor">
+                      <app-channel-picker [channel]="promoChannel()" (channelChange)="setPromoChannel($event)" />
+                      <button type="button" class="btn btn-sm pw-btn-accent ms-2" [disabled]="busy() === 'promo'" (click)="generatePromo(b)">
+                        {{ busy() === 'promo' ? 'Redactando…' : 'Redactar' }}
+                      </button>
+                      <app-generated-text [result]="promoResult()" (textChange)="edit('promo', $event)" />
+                    </div>
+                  }
+                </li>
+              }
+            </ul>
+            <p class="pw-panel-note">Las promociones son propuestas para anunciar; no cambian los precios de la web.</p>
+          </section>
+        }
+      }
+
+      @case ('torneos') {
+        <section class="pw-panel">
+          <header class="pw-panel-head">
+            <h2>Cuadro y horarios</h2>
+            <p>Cruces por nivel, con pista y hora para cada partido según las pistas libres ese día.</p>
+          </header>
+          @if (courts().length > 0) {
+            <app-tournament-planner [tournaments]="tournaments()" [courts]="courts()" />
+          }
+        </section>
+
+        <section class="pw-panel mt-4">
+          <header class="pw-panel-head">
+            <h2>Anunciar un torneo</h2>
+            <p>Redacta el anuncio con los datos del torneo para publicarlo donde quieras.</p>
+          </header>
+          @if (tournaments().length === 0) {
+            <p class="mb-0">No hay torneos próximos. <a routerLink="/tournaments">Crear uno</a>.</p>
+          } @else {
+            <div class="d-flex flex-wrap align-items-center gap-2">
+              <select class="form-select form-select-sm w-auto" aria-label="Torneo" (change)="setAnnounce(+$any($event.target).value)">
+                @for (t of tournaments(); track t.id) {
+                  <option [value]="t.id" [selected]="t.id === announceId()">{{ t.name }} · {{ t.date | dayLabel: { day: 'numeric', month: 'short' } }}</option>
+                }
+              </select>
+              <app-channel-picker [channel]="announceChannel()" (channelChange)="setAnnounce(announceId(), $event)" />
+              <button type="button" class="btn btn-sm pw-btn-accent" [disabled]="busy() === 'tournament'" (click)="generateAnnounce()">
+                {{ busy() === 'tournament' ? 'Redactando…' : 'Redactar anuncio' }}
+              </button>
+            </div>
+          }
+          <app-generated-text [result]="announceResult()" (textChange)="edit('announce', $event)" />
+        </section>
+      }
+    }
+  </div>
+</div>

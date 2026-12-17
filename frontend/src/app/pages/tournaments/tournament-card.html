@@ -1,0 +1,92 @@
+@let t = tournament();
+<div class="card h-100" data-tour="tournament">
+  <div class="card-body p-4 d-flex flex-column">
+    <div class="d-flex align-items-start gap-3 mb-3">
+      <div class="pw-datetile" aria-hidden="true">
+        <span>{{ t.date | dayLabel: { weekday: 'short' } }}</span>
+        <strong>{{ t.date | dayLabel: { day: 'numeric' } }}</strong>
+        <span>{{ t.date | dayLabel: { month: 'short' } }}</span>
+      </div>
+      <div class="min-w-0 flex-grow-1">
+        <div class="d-flex justify-content-between align-items-start gap-2">
+          <h2 class="h5 fw-bold mb-1">{{ t.name }}</h2>
+          @if (isClosed()) {
+            <span class="pw-status pw-status-closed">Cerrado</span>
+          } @else if (isFull()) {
+            <span class="pw-status pw-status-full">Completo</span>
+          } @else if (!hasEnoughPlaces()) {
+            <span class="pw-status pw-status-last">Última plaza</span>
+          } @else {
+            <span class="pw-status pw-status-open">Abierto</span>
+          }
+        </div>
+        <p class="text-muted small mb-0">
+          <span class="visually-hidden">{{ t.date | dayLabel: { weekday: 'long', day: 'numeric', month: 'long' } }} · </span>
+          {{ subtitle() }}
+        </p>
+      </div>
+    </div>
+
+    @if (t.description) {
+      <p class="text-muted small mb-3">{{ t.description }}</p>
+    }
+
+    <div class="pw-places mb-1">
+      <span>{{ registered() }}/{{ max() }} jugadores</span>
+      <strong>{{ t.price | euros }}</strong>
+    </div>
+    <div class="pw-progress mb-3" aria-hidden="true">
+      <span [style.width.%]="progress()"></span>
+    </div>
+
+    <div class="mt-auto"></div>
+
+    @if (isRegistered()) {
+      <p class="small fw-semibold text-success mb-2">Estás inscrito en este torneo</p>
+    }
+
+    @if (confirmBox(); as box) {
+      <div class="pw-confirm" role="alertdialog" [attr.aria-label]="box.title">
+        <p class="fw-semibold mb-1">{{ box.title }}</p>
+        <p class="small text-muted mb-2">{{ box.text }}</p>
+        <div class="d-flex gap-2">
+          <button type="button" class="btn btn-sm flex-grow-1" [class]="box.danger ? 'btn-danger' : 'btn-dark'"
+            [disabled]="working()" (click)="confirmed.emit(confirming()!)">
+            {{ working() ? 'Un momento…' : box.action }}
+          </button>
+          <button type="button" class="btn btn-sm btn-outline-secondary" [disabled]="working()" (click)="askConfirm.emit(null)">
+            Cancelar
+          </button>
+        </div>
+      </div>
+    } @else {
+      @if (isClosed()) {
+        <button class="btn btn-outline-dark w-100" (click)="viewBracket.emit()">Ver cuadro</button>
+      } @else if (isRegistered()) {
+        <button class="btn btn-outline-secondary w-100" (click)="askConfirm.emit('leave')">Anular inscripción</button>
+      } @else {
+        <button class="btn btn-success w-100" [disabled]="!canRegister()" (click)="register.emit()">
+          {{ isFull() ? 'Completo' : !hasEnoughPlaces() ? 'No hay plazas para pareja' : 'Inscribir pareja' }}
+        </button>
+      }
+
+      @if (session.isAdmin()) {
+        @if (!isClosed()) {
+          @if (registered() >= 4) {
+            <button class="btn btn-dark w-100 mt-2" (click)="askConfirm.emit('close')">Cerrar inscripciones y generar cuadro</button>
+          } @else {
+            <small class="text-muted mt-2 d-block">Para cerrar inscripciones hacen falta al menos 2 parejas.</small>
+          }
+        }
+        <div class="d-flex gap-2 mt-2">
+          @if (isClosed()) {
+            <button class="btn btn-outline-secondary btn-sm flex-grow-1" (click)="askConfirm.emit('reopen')">Reabrir inscripciones</button>
+          } @else {
+            <button class="btn btn-outline-secondary btn-sm flex-grow-1" (click)="edit.emit()">Editar</button>
+          }
+          <button class="btn btn-outline-danger btn-sm flex-grow-1" (click)="askConfirm.emit('delete')">Eliminar</button>
+        </div>
+      }
+    }
+  </div>
+</div>

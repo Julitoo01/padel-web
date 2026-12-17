@@ -1,0 +1,167 @@
+<div class="pw-page">
+  <app-page-header eyebrow="Competición" title="Torneos">Inscribe a tu pareja en los próximos torneos del club.</app-page-header>
+
+  <div class="container pw-page-body">
+    @if (!session.isLoggedIn()) {
+      <div class="alert alert-info pw-alert-soft">
+        Para inscribirte con tu pareja, <a routerLink="/login">entra</a> o
+        <a routerLink="/register">crea una cuenta</a>.
+      </div>
+    }
+    @if (loading()) {
+      <app-loading text="Cargando torneos…" />
+    } @else if (loadError()) {
+      <app-error-state [message]="loadError()" (retry)="retry()" />
+    }
+    @if (message()) {
+      <div class="alert alert-success">{{ message() }}</div>
+    }
+    @if (error()) {
+      <div class="alert alert-danger">{{ error() }}</div>
+    }
+    @if (!loading() && !loadError() && tournaments().length === 0) {
+      <app-empty-state icon="fa-trophy" title="No hay torneos programados ahora mismo">
+        Los próximos americanos y ligas del club aparecerán aquí con sus inscripciones.
+      </app-empty-state>
+    }
+
+    @if (session.isAdmin()) {
+      <div class="card shadow-sm mb-5">
+        <div class="card-body">
+          <h3 class="fw-bold mb-3">Crear nuevo torneo</h3>
+          <p class="text-muted">Solo el admin puede crear torneos. El torneo se crea abierto para inscripciones.</p>
+          <app-tournament-form [busy]="working()" (submitted)="create($event)" />
+        </div>
+      </div>
+    }
+
+    <div class="row g-4">
+      @for (t of tournaments(); track t.id) {
+        <div class="col-md-4">
+          <app-tournament-card
+            [tournament]="t"
+            [confirming]="confirming()?.id === t.id ? confirming()!.type : null"
+            [working]="working()"
+            (askConfirm)="confirming.set($event ? { type: $event, id: t.id } : null)"
+            (confirmed)="onConfirmed(t, $event)"
+            (register)="openJoin(t)"
+            (edit)="openEdit(t)"
+            (viewBracket)="showBracket(t)"
+          />
+        </div>
+      }
+    </div>
+
+    <div #panel class="pw-scroll-anchor"></div>
+
+    @if (bracketLoading()) {
+      <app-loading text="Cargando cuadro…" />
+    }
+
+    @if (bracket(); as b) {
+      <div class="card shadow-sm mt-5">
+        <div class="card-body">
+          <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+            <div>
+              <h3 class="fw-bold mb-1">Cuadro de {{ b.tournament.name }}</h3>
+              <p class="text-muted mb-0">
+                Parejas ordenadas por nivel; las mejores no se cruzan hasta el final. Total parejas: {{ b.total_teams }}
+              </p>
+              @if (b.champion) {
+                <div class="alert alert-success mt-3 mb-0">🏆 Campeones: <strong>{{ b.champion.label }}</strong></div>
+              }
+            </div>
+            <button class="btn btn-outline-secondary btn-sm" (click)="bracket.set(null)">Cerrar</button>
+          </div>
+
+          @if (!b.rounds || b.rounds.length === 0) {
+            <div class="alert alert-warning">No hay cuadro generado para este torneo.</div>
+          } @else {
+            <div class="d-flex gap-4 overflow-auto pb-3" style="align-items: flex-start">
+              @for (round of b.rounds; track $index; let r = $index) {
+                <div style="min-width: 280px">
+                  <div class="text-center fw-bold mb-3 bg-dark text-white py-2 rounded">{{ round.name }}</div>
+                  <div class="d-flex flex-column gap-3">
+                    @for (match of round.matches; track match.match_id; let m = $index) {
+                      <app-match-card
+                        [match]="match"
+                        [number]="m + 1"
+                        [tournamentId]="b.tournament.id"
+                        [canEdit]="canEditMatch(r, m)"
+                        (saved)="onScoreSaved($event)"
+                      />
+                    }
+                  </div>
+                </div>
+              }
+            </div>
+          }
+          <p class="text-muted small mt-3 mb-0">
+            Escribe los juegos de cada set y el ganador pasa solo a la siguiente ronda. Cada partido cuenta en el ranking.
+            Un resultado se puede corregir mientras la siguiente ronda no se haya jugado.
+          </p>
+        </div>
+      </div>
+    }
+
+    @if (editing(); as t) {
+      <div class="card shadow-sm mt-5">
+        <div class="card-body">
+          <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+            <div>
+              <h3 class="fw-bold mb-1">Editar torneo: {{ t.name }}</h3>
+              <p class="text-muted mb-0">Solo se pueden editar torneos abiertos.</p>
+            </div>
+            <button class="btn btn-outline-secondary btn-sm" (click)="editing.set(null)">Cerrar</button>
+          </div>
+          <app-tournament-form [tournament]="t" [busy]="working()" (submitted)="update($event)" />
+        </div>
+      </div>
+    }
+
+    @if (joining(); as t) {
+      <div class="card shadow-sm mt-5">
+        <div class="card-body">
+          <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+            <div>
+              <h3 class="fw-bold mb-1">Inscripción a {{ t.name }}</h3>
+              <p class="text-muted mb-0">Selecciona una pareja que ya esté registrada en la app.</p>
+            </div>
+            <button class="btn btn-outline-secondary btn-sm" (click)="joining.set(null)">Cerrar</button>
+          </div>
+          <form (submit)="join($event)">
+            <div class="row g-3">
+              <div class="col-md-6">
+                <label class="form-label" for="player1">Jugador 1</label>
+                <input id="player1" type="text" class="form-control" [value]="session.user()?.name || session.user()?.email || ''" disabled />
+              </div>
+              <div class="col-md-6">
+                <label class="form-label" for="partner">Jugador 2 / Pareja</label>
+                <select id="partner" class="form-select" name="partner" [ngModel]="partnerId()" (ngModelChange)="partnerId.set($event)"
+                  [disabled]="playersLoading()">
+                  <option [ngValue]="null">{{ playersLoading() ? 'Cargando usuarios...' : 'Selecciona una pareja registrada' }}</option>
+                  @for (p of availablePartners(); track p.id) {
+                    <option [ngValue]="p.id">{{ p.name || p.email }}</option>
+                  }
+                </select>
+              </div>
+              <div class="col-md-4">
+                <label class="form-label" for="tname">Torneo</label>
+                <input id="tname" type="text" class="form-control" [value]="t.name" disabled />
+              </div>
+              <div class="col-md-4">
+                <label class="form-label" for="tdate">Fecha</label>
+                <input id="tdate" type="text" class="form-control" [value]="t.date" disabled />
+              </div>
+              <div class="col-md-4">
+                <label class="form-label" for="tprice">Precio</label>
+                <input id="tprice" type="text" class="form-control" [value]="t.price + ' €'" disabled />
+              </div>
+            </div>
+            <button class="btn btn-success mt-4" type="submit" [disabled]="working()">Confirmar inscripción de pareja</button>
+          </form>
+        </div>
+      </div>
+    }
+  </div>
+</div>

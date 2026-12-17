@@ -3,6 +3,7 @@ This module takes care of starting the API Server, Loading the DB and Adding the
 """
 
 import os
+import re
 from datetime import timedelta
 from flask import Flask, jsonify, send_from_directory
 from flask_migrate import Migrate
@@ -25,6 +26,9 @@ static_file_dir = os.path.join(
     os.path.dirname(os.path.realpath(__file__)),
     "../dist/"
 )
+
+# Archivos que genera `ng build`: nombre-HASH.js, nombre-HASH.css, media/fuente-HASH.woff2
+HASHED_FILE = re.compile(r"-[\w-]{8}\.(js|css|woff2?|ttf)$")
 
 app = Flask(__name__)
 app.url_map.strict_slashes = False
@@ -93,12 +97,13 @@ def serve_any_other_file(path):
 
     if not os.path.isfile(os.path.join(static_file_dir, path)):
         # Rutas de la web (/courts, /perfil, una página que no existe...):
-        # React decide qué mostrar, incluida la página 404
+        # Angular decide qué mostrar, incluida la página 404
         path = "index.html"
 
     response = send_from_directory(static_file_dir, path)
-    if path.startswith("assets/"):
-        # Los archivos de assets/ llevan un hash en el nombre: se pueden guardar un año
+    if HASHED_FILE.search(path):
+        # Angular pone un hash en el nombre (main-AJG5MY6V.js): se pueden guardar un año
+        response.cache_control.no_cache = None  # Flask lo pone por defecto y anularía la caché
         response.cache_control.public = True
         response.cache_control.max_age = 31536000
         response.cache_control.immutable = True
