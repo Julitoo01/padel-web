@@ -1,10 +1,12 @@
 import { HttpClient } from '@angular/common/http';
 import { Component, computed, inject, signal } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
 import { finalize } from 'rxjs';
 import { errorMessage } from '../../core/api.interceptor';
 import { SessionService } from '../../core/session.service';
 import { PageHeader } from '../../shared/page-header';
+import { EmptyState, ErrorState, Loading } from '../../shared/status';
 import { Player } from '../tournaments/tournament.models';
 import { MatchResultForm, RankingEntry, pendingLabel, validateMatchResult, withPositions } from './ranking.logic';
 
@@ -12,7 +14,7 @@ type Controls = { [K in keyof MatchResultForm]: FormControl<number | null> };
 
 @Component({
   selector: 'app-ranking',
-  imports: [PageHeader, ReactiveFormsModule],
+  imports: [PageHeader, ReactiveFormsModule, RouterLink, Loading, EmptyState, ErrorState],
   templateUrl: './ranking.html',
 })
 export class Ranking {
@@ -28,6 +30,7 @@ export class Ranking {
   protected readonly confirmReset = signal(false);
   protected readonly message = signal('');
   protected readonly error = signal('');
+  protected readonly loadError = signal('');
   protected readonly pending = pendingLabel;
 
   protected readonly teams = [
@@ -65,12 +68,13 @@ export class Ranking {
 
   loadRanking(): void {
     this.loading.set(true);
+    this.loadError.set('');
     this.http
       .get<RankingEntry[]>('/api/ranking')
       .pipe(finalize(() => this.loading.set(false)))
       .subscribe({
         next: (data) => this.ranking.set(data),
-        error: (err) => this.error.set(errorMessage(err, 'No se pudo cargar el ranking')),
+        error: (err) => this.loadError.set(errorMessage(err, 'No se pudo cargar el ranking')),
       });
   }
 

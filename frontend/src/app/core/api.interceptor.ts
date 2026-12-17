@@ -36,12 +36,20 @@ export const apiInterceptor: HttpInterceptorFn = (req, next) => {
           () => new ApiError(body.error || 'Tu sesión ha caducado. Vuelve a iniciar sesión.', err.status),
         );
       }
-      const message =
-        body.error || body.msg || (err.status === 0 ? 'No se pudo conectar con el servidor' : 'No se pudo completar la acción');
+      const message = body.error || (err.status < 500 && body.msg) || defaultMessage(err.status);
       return throwError(() => new ApiError(message, err.status));
     }),
   );
 };
+
+export const NETWORK_ERROR = 'No hay conexión con el club en este momento. Revisa tu conexión e inténtalo de nuevo.';
+export const SERVER_ERROR = 'El servidor no responde. Inténtalo de nuevo en unos minutos.';
+
+/** Mensaje cuando la API no explica el error: sin conexión (0), servidor caído (5xx) u otro. */
+function defaultMessage(status: number): string {
+  if (status === 0) return NETWORK_ERROR;
+  return status >= 500 ? SERVER_ERROR : 'No se pudo completar la acción';
+}
 
 export class ApiError extends Error {
   constructor(

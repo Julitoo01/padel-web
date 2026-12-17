@@ -1,0 +1,48 @@
+@if (step(); as s) {
+  <div class="pw-tour" role="presentation">
+    @if (spot(); as hole) {
+      <div class="pw-tour-spot" [style.top.px]="hole.top" [style.left.px]="hole.left"
+        [style.width.px]="hole.width" [style.height.px]="hole.height"></div>
+    } @else {
+      <div class="pw-tour-dim"></div>
+    }
+
+    @if (ready()) {
+      <div #card class="pw-tour-card" role="dialog" aria-modal="true" aria-labelledby="pw-tour-title"
+        aria-describedby="pw-tour-text" tabindex="-1"
+        [style.top.px]="cardPos()?.top" [style.left.px]="cardPos()?.left">
+        <div class="pw-tour-top">
+          <span class="pw-tour-count">
+            {{ index() === 0 || s.final ? 'Recorrido' : index() + ' de ' + (steps().length - 2) }}
+          </span>
+          <button type="button" class="pw-tour-close" (click)="close()" aria-label="Salir del recorrido">
+            <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+          </button>
+        </div>
+        <h2 id="pw-tour-title" class="pw-tour-title">{{ title() }}</h2>
+        <p id="pw-tour-text" class="pw-tour-text">{{ s.text }}</p>
+        <div class="pw-tour-progress" aria-hidden="true">
+          @for (item of steps(); track $index) {
+            <span [class.is-done]="$index <= index()"></span>
+          }
+        </div>
+        <div class="pw-tour-actions">
+          @if (index() === 0) {
+            <button type="button" class="btn btn-sm pw-tour-skip" (click)="close()">Ahora no</button>
+          } @else if (!s.final) {
+            <button type="button" class="btn btn-sm pw-tour-skip" (click)="move(-1)">Atrás</button>
+          } @else {
+            <span></span>
+          }
+          @if (s.final) {
+            <button type="button" class="btn btn-success btn-sm" (click)="finish()">Reservar mi primera pista</button>
+          } @else {
+            <button type="button" class="btn btn-success btn-sm" (click)="move(1)">
+              {{ index() === 0 ? 'Empezar' : 'Siguiente' }}
+            </button>
+          }
+        </div>
+      </div>
+    }
+  </div>
+}

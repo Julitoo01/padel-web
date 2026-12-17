@@ -1,0 +1,6 @@
+User-agent: *
+Disallow: /club
+Disallow: /perfil
+Disallow: /payment-success
+Disallow: /payment-cancel
+Disallow: /api/

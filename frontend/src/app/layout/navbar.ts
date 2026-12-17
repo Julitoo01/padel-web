@@ -23,7 +23,7 @@ export const NAV_ITEMS = [
           PadelWeb
         </a>
 
-        <ul class="pw-nav-links">
+        <ul class="pw-nav-links" data-tour="menu">
           @for (item of items; track item.to) {
             <li>
               <a class="pw-nav-link" [routerLink]="item.to" routerLinkActive="active">{{ item.label }}</a>
@@ -36,7 +36,7 @@ export const NAV_ITEMS = [
 
         <div class="pw-nav-actions">
           @if (session.user(); as user) {
-            <a class="pw-nav-link" routerLink="/perfil" routerLinkActive="active">
+            <a class="pw-nav-link" routerLink="/perfil" routerLinkActive="active" data-tour="perfil">
               <i class="fa-regular fa-user me-1" aria-hidden="true"></i>
               Hola, {{ user.name || user.email }}
             </a>

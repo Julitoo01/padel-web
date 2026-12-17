@@ -1,12 +1,13 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { EMPTY, catchError, filter, finalize, switchMap, tap } from 'rxjs';
 import { CLUB } from '../../core/club.config';
 import { errorMessage } from '../../core/api.interceptor';
 import { SessionService } from '../../core/session.service';
 import { PageHeader } from '../../shared/page-header';
 import { DayLabelPipe, EurosPipe } from '../../shared/pipes';
+import { EmptyState, ErrorState, Loading } from '../../shared/status';
 import { addDays, addMinutes, formatDate, formatPrice, getMonday } from '../../shared/format';
 import {
   CellState,
@@ -33,7 +34,7 @@ const CELL_LABELS: Record<CellState, string> = {
 
 @Component({
   selector: 'app-courts',
-  imports: [PageHeader, EurosPipe, DayLabelPipe],
+  imports: [RouterLink, PageHeader, EurosPipe, DayLabelPipe, Loading, EmptyState, ErrorState],
   templateUrl: './courts.html',
 })
 export class Courts {
@@ -59,6 +60,9 @@ export class Courts {
   protected readonly paying = signal(false);
   protected readonly paymentsEnabled = signal<boolean | null>(null);
   protected readonly error = signal('');
+  /** 'courts' = no cargan las pistas; 'week' = no carga la disponibilidad. */
+  protected readonly loadError = signal<{ type: 'courts' | 'week'; message: string } | null>(null);
+  private readonly weekReload = signal(0);
 
   // --- Estado derivado (computed): se recalcula solo cuando cambia lo que usa ---
   protected readonly weekDays = computed(() => Array.from({ length: 7 }, (_, i) => addDays(this.weekStart(), i)));
@@ -100,34 +104,28 @@ export class Courts {
   });
 
   constructor() {
-    this.api
-      .getActiveCourts()
-      .pipe(
-        finalize(() => this.loading.set(false)),
-        takeUntilDestroyed(),
-      )
-      .subscribe({
-        next: (courts) => this.courts.set(courts),
-        error: () => this.error.set('No se pudieron cargar las pistas'),
-      });
+    this.loadCourts();
 
     this.api
       .paymentsEnabled()
       .pipe(takeUntilDestroyed())
       .subscribe((enabled) => this.paymentsEnabled.set(enabled));
 
-    // Cada vez que cambian las pistas o la semana se pide la disponibilidad.
+    // Cada vez que cambian las pistas o la semana (o se pulsa Reintentar) se pide la disponibilidad.
     // switchMap cancela la petición anterior si el usuario cambia de semana rápido
     // (en React esto era un useEffect con [courts, weekStart]).
-    const weekQuery = computed(() => ({ courts: this.courts(), weekStart: this.weekStart() }));
+    const weekQuery = computed(() => ({ courts: this.courts(), weekStart: this.weekStart(), reload: this.weekReload() }));
     toObservable(weekQuery)
       .pipe(
         filter(({ courts }) => courts.length > 0),
-        tap(() => this.gridLoading.set(true)),
+        tap(() => {
+          this.gridLoading.set(true);
+          this.loadError.set(null);
+        }),
         switchMap(({ courts, weekStart }) =>
           this.api.getWeekAvailability(courts, weekStart).pipe(
-            catchError(() => {
-              this.error.set('No se pudo cargar la disponibilidad');
+            catchError((err) => {
+              this.loadError.set({ type: 'week', message: errorMessage(err, 'No se pudo cargar la disponibilidad') });
               return EMPTY;
             }),
             finalize(() => this.gridLoading.set(false)),
@@ -136,6 +134,23 @@ export class Courts {
         takeUntilDestroyed(),
       )
       .subscribe((availability) => this.availability.set(availability));
+  }
+
+  loadCourts(): void {
+    this.loading.set(true);
+    this.loadError.set(null);
+    this.api
+      .getActiveCourts()
+      .pipe(finalize(() => this.loading.set(false)))
+      .subscribe({
+        next: (courts) => this.courts.set(courts),
+        error: (err) =>
+          this.loadError.set({ type: 'courts', message: errorMessage(err, 'No se pudieron cargar las pistas') }),
+      });
+  }
+
+  reloadWeek(): void {
+    this.weekReload.update((n) => n + 1);
   }
 
   pricesFor(minutes: number): number[] {

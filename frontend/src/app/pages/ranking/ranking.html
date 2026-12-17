@@ -3,7 +3,7 @@
     Ordenado por porcentaje de victorias. Se entra en la clasificación a partir de 5 partidos.
     <ng-container actions>
       @if (session.isLoggedIn()) {
-        <button [class]="showForm() ? 'btn pw-btn-ghost' : 'btn btn-success'" (click)="toggleForm()">
+        <button data-tour="ranking-upload" [class]="showForm() ? 'btn pw-btn-ghost' : 'btn btn-success'" (click)="toggleForm()">
           {{ showForm() ? 'Cerrar formulario' : 'Subir resultado' }}
         </button>
       }
@@ -15,7 +15,10 @@
 
   <div class="container pw-page-body">
     @if (!session.isLoggedIn()) {
-      <div class="alert alert-warning">Inicia sesión para subir el resultado de un partido.</div>
+      <div class="alert alert-info pw-alert-soft">
+        Para subir el resultado de un partido, <a routerLink="/login">entra</a> o
+        <a routerLink="/register">crea una cuenta</a>.
+      </div>
     }
 
     @if (confirmReset()) {
@@ -77,9 +80,13 @@
     }
 
     @if (loading()) {
-      <p>Cargando ranking...</p>
-    } @else if (ranking().length === 0 && !error()) {
-      <div class="alert alert-warning">Todavía no hay jugadores en el ranking.</div>
+      <app-loading text="Cargando ranking…" />
+    } @else if (loadError()) {
+      <app-error-state [message]="loadError()" (retry)="loadRanking()" />
+    } @else if (ranking().length === 0) {
+      <app-empty-state icon="fa-ranking-star" title="El ranking empieza con el primer partido">
+        Sube el resultado de tus partidos y aparecerás en la clasificación del club.
+      </app-empty-state>
     } @else if (ranking().length > 0) {
       <div class="card">
         <div class="table-responsive">

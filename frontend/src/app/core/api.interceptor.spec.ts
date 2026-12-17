@@ -1,7 +1,7 @@
 import { HttpClient, provideHttpClient, withInterceptors } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { ApiError, apiInterceptor } from './api.interceptor';
+import { ApiError, NETWORK_ERROR, SERVER_ERROR, apiInterceptor } from './api.interceptor';
 import { SessionService } from './session.service';
 
 describe('apiInterceptor', () => {
@@ -35,6 +35,20 @@ describe('apiInterceptor', () => {
     backend.expectOne('/api/login').flush({ error: 'Credenciales incorrectas' }, { status: 400, statusText: 'Bad Request' });
     expect(error).toBeInstanceOf(ApiError);
     expect((error as ApiError).message).toBe('Credenciales incorrectas');
+  });
+
+  it('avisa si no hay conexión', () => {
+    let error: unknown;
+    http.get('/api/courts').subscribe({ error: (e) => (error = e) });
+    backend.expectOne('/api/courts').error(new ProgressEvent('error'));
+    expect((error as ApiError).message).toBe(NETWORK_ERROR);
+  });
+
+  it('avisa si el servidor está caído, aunque responda con HTML', () => {
+    let error: unknown;
+    http.get('/api/courts').subscribe({ error: (e) => (error = e) });
+    backend.expectOne('/api/courts').flush('<h1>Bad Gateway</h1>', { status: 502, statusText: 'Bad Gateway' });
+    expect((error as ApiError).message).toBe(SERVER_ERROR);
   });
 
   it('cierra la sesión si el token ha caducado', () => {

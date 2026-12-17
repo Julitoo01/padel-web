@@ -1,4 +1,4 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, ElementRef, afterNextRender, inject, signal, viewChild } from '@angular/core';
 import {
   AbstractControl,
   NonNullableFormBuilder,
@@ -11,7 +11,8 @@ import { Router, RouterLink } from '@angular/router';
 import { finalize } from 'rxjs';
 import { AuthService } from '../../core/auth.service';
 import { errorMessage } from '../../core/api.interceptor';
-import { SessionService } from '../../core/session.service';
+import { PasswordField, PasswordInput } from '../../shared/password-field';
+import { TourService } from '../../tour/tour.service';
 
 export const LEVELS = ['Iniciación', 'Intermedio', 'Avanzado', 'Competición'];
 
@@ -24,12 +25,13 @@ export const passwordsMatch: ValidatorFn = (group: AbstractControl): ValidationE
 
 @Component({
   selector: 'app-register',
-  imports: [ReactiveFormsModule, RouterLink],
+  imports: [ReactiveFormsModule, RouterLink, PasswordField, PasswordInput],
   templateUrl: './register.html',
 })
 export class Register {
   private readonly auth = inject(AuthService);
-  private readonly session = inject(SessionService);
+  private readonly tour = inject(TourService);
+  private readonly first = viewChild.required<ElementRef<HTMLInputElement>>('first');
   private readonly router = inject(Router);
 
   protected readonly levels = LEVELS;
@@ -46,6 +48,10 @@ export class Register {
   protected readonly error = signal('');
   protected readonly loading = signal(false);
 
+  constructor() {
+    afterNextRender(() => this.first().nativeElement.focus());
+  }
+
   submit(): void {
     if (this.form.hasError('passwordsMismatch')) {
       this.error.set('Las contraseñas no coinciden');
@@ -59,11 +65,15 @@ export class Register {
     this.loading.set(true);
     this.error.set('');
     this.auth
-      .register({ name, email, password, level })
+      .register({ name: name.trim(), email: email.trim(), password, level })
       .pipe(finalize(() => this.loading.set(false)))
       .subscribe({
-        next: () => this.router.navigateByUrl(this.session.returnUrl()),
-        error: (err) => this.error.set(errorMessage(err, 'No se pudo registrar el usuario')),
+        next: async () => {
+          // La primera vez se le enseña la web con el recorrido guiado
+          await this.router.navigateByUrl('/');
+          this.tour.start(true);
+        },
+        error: (err) => this.error.set(errorMessage(err, 'No se pudo crear la cuenta')),
       });
   }
 }

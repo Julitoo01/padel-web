@@ -1,6 +1,7 @@
-import { Component } from '@angular/core';
+import { Component, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { CLUB } from '../core/club.config';
+import { TourService } from '../tour/tour.service';
 import { NAV_ITEMS } from './navbar';
 
 @Component({
@@ -33,6 +34,7 @@ import { NAV_ITEMS } from './navbar';
               @for (link of links; track link.to) {
                 <li><a [routerLink]="link.to">{{ link.label }}</a></li>
               }
+              <li><button type="button" class="pw-footer-linkbtn" (click)="tour.start()">Cómo funciona</button></li>
             </ul>
           </nav>
         </div>
@@ -43,6 +45,7 @@ import { NAV_ITEMS } from './navbar';
   `,
 })
 export class Footer {
+  protected readonly tour = inject(TourService);
   protected readonly club = CLUB;
   protected readonly links = NAV_ITEMS;
   protected readonly year = new Date().getFullYear();

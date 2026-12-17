@@ -3,10 +3,15 @@
 
   <div class="container pw-page-body">
     @if (!session.isLoggedIn()) {
-      <div class="alert alert-warning">Inicia sesión para inscribirte en un torneo.</div>
+      <div class="alert alert-info pw-alert-soft">
+        Para inscribirte con tu pareja, <a routerLink="/login">entra</a> o
+        <a routerLink="/register">crea una cuenta</a>.
+      </div>
     }
     @if (loading()) {
-      <p>Cargando torneos...</p>
+      <app-loading text="Cargando torneos…" />
+    } @else if (loadError()) {
+      <app-error-state [message]="loadError()" (retry)="retry()" />
     }
     @if (message()) {
       <div class="alert alert-success">{{ message() }}</div>
@@ -14,8 +19,10 @@
     @if (error()) {
       <div class="alert alert-danger">{{ error() }}</div>
     }
-    @if (!loading() && tournaments().length === 0 && !error()) {
-      <div class="alert alert-warning">Todavía no hay torneos creados.</div>
+    @if (!loading() && !loadError() && tournaments().length === 0) {
+      <app-empty-state icon="fa-trophy" title="No hay torneos programados ahora mismo">
+        Los próximos americanos y ligas del club aparecerán aquí con sus inscripciones.
+      </app-empty-state>
     }
 
     @if (session.isAdmin()) {
@@ -48,7 +55,7 @@
     <div #panel class="pw-scroll-anchor"></div>
 
     @if (bracketLoading()) {
-      <p class="mt-4">Cargando cuadro...</p>
+      <app-loading text="Cargando cuadro…" />
     }
 
     @if (bracket(); as b) {

@@ -2,19 +2,21 @@ import { HttpClient } from '@angular/common/http';
 import { Component, computed, inject, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { finalize } from 'rxjs';
-import { ApiError } from '../../core/api.interceptor';
+import { ApiError, errorMessage } from '../../core/api.interceptor';
 import { SessionService } from '../../core/session.service';
 import { capitalize } from '../../shared/format';
 import { EurosPipe } from '../../shared/pipes';
+import { ErrorState, Loading } from '../../shared/status';
 import { Profile as ProfileData, ROLE_LABELS, buildProfileView, userInitials } from './profile.logic';
 
 /** /perfil: protegida con authGuard en las rutas (solo se entra con sesión). */
 @Component({
   selector: 'app-profile',
-  imports: [RouterLink, EurosPipe],
+  imports: [RouterLink, EurosPipe, Loading, ErrorState],
   templateUrl: './profile.html',
 })
 export class Profile {
+  private readonly http = inject(HttpClient);
   private readonly router = inject(Router);
   private readonly session = inject(SessionService);
 
@@ -35,7 +37,13 @@ export class Profile {
   });
 
   constructor() {
-    inject(HttpClient)
+    this.load();
+  }
+
+  load(): void {
+    this.loading.set(true);
+    this.error.set('');
+    this.http
       .get<ProfileData>('/api/me')
       .pipe(finalize(() => this.loading.set(false)))
       .subscribe({
@@ -46,7 +54,7 @@ export class Profile {
         },
         error: (err) => {
           if (err instanceof ApiError && (err.status === 401 || err.status === 422)) this.sessionExpired.set(true);
-          else this.error.set('No se pudo cargar tu perfil. Inténtalo de nuevo en un momento.');
+          else this.error.set(errorMessage(err, 'No se pudo cargar tu perfil.'));
         },
       });
   }

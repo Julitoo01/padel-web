@@ -30,11 +30,13 @@ frontend/src/app/
 │   ├── api.interceptor.ts   # Añade el token, cierra sesión con 401 y traduce los errores de Flask
 │   └── guards.ts            # authGuard (perfil) y adminGuard (panel del club)
 ├── layout/               # Cabecera y pie
-├── shared/               # PageHeader, pipes (euros, fechas) y utilidades de formato
+├── shared/               # PageHeader, cargando/vacío/error, campo de contraseña, pipes y formato
+├── tour/                 # Recorrido guiado: pasos, servicio con el estado y el globo que los explica
 ├── assistant/            # Chat: parser + motor en TypeScript puro y el componente
 └── pages/                # Una carpeta por página, cargada bajo demanda (loadComponent)
     ├── courts/              # Parrilla de reservas (lógica pura en courts-grid.ts)
     ├── tournaments/         # Contenedor + tarjeta, partido y formulario reutilizable
+    ├── system/              # Página 404 y pantalla de error con «Recargar»
     ├── ranking/  profile/  classes/  payments/  auth/  home/
     └── club/                # Panel, informe, gráficos SVG y planificador
 ```
@@ -52,8 +54,8 @@ frontend/src/app/
 
 ### Tests
 
-31 tests unitarios con Vitest (el runner por defecto de Angular 22): marcador de pádel, parrilla de reservas,
-ranking, parser del asistente, fechas del panel, guards, interceptor y validadores.
+36 tests unitarios con Vitest (el runner por defecto de Angular 22): marcador de pádel, parrilla de reservas,
+ranking, parser del asistente, fechas del panel, guards, interceptor, validadores y recorrido guiado.
 
 ```sh
 cd frontend && npm test -- --watch=false

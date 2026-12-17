@@ -9,13 +9,10 @@
     </div>
   </div>
 } @else if (loading()) {
-  <div class="container my-5 text-center text-muted">
-    <div class="spinner-border spinner-border-sm me-2" role="status"></div>
-    Cargando tu perfil…
-  </div>
+  <div class="container my-5"><app-loading text="Cargando tu perfil…" /></div>
 } @else if (error() || !profile() || !view()) {
   <div class="container my-5">
-    <div class="alert alert-danger">{{ error() || 'No se pudo cargar tu perfil.' }}</div>
+    <app-error-state [message]="error() || 'No se pudo cargar tu perfil.'" (retry)="load()" />
   </div>
 } @else {
   @let p = profile()!;

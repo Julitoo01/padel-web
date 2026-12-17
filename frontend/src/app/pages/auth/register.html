@@ -1,56 +1,66 @@
-<div class="container my-5">
-  <div class="row justify-content-center">
-    <div class="col-md-6 col-lg-5">
-      <div class="card shadow-sm">
-        <div class="card-body p-4">
-          <h1 class="fw-bold mb-3 text-center">Registro</h1>
-          <p class="text-muted text-center">Crea tu cuenta para reservar pistas y apuntarte a torneos.</p>
+<div class="container pw-auth">
+  <div class="card shadow-sm">
+    <div class="card-body p-4 p-md-5">
+      <h1 class="h3 fw-bold mb-2 text-center">Crear cuenta</h1>
+      <p class="text-muted text-center mb-4">Para reservar pista, apuntarte a torneos y salir en el ranking.</p>
 
-          @if (error()) {
-            <div class="alert alert-danger">{{ error() }}</div>
-          }
+      @if (error()) {
+        <div class="alert alert-danger" role="alert">{{ error() }}</div>
+      }
 
-          <form [formGroup]="form" (ngSubmit)="submit()" novalidate>
-            <div class="mb-3">
-              <label class="form-label" for="name">Nombre</label>
-              <input id="name" type="text" class="form-control" formControlName="name" autocomplete="name" />
-            </div>
-            <div class="mb-3">
-              <label class="form-label" for="email">Email</label>
-              <input id="email" type="email" class="form-control" formControlName="email" autocomplete="email"
-                [class.is-invalid]="form.controls.email.touched && form.controls.email.invalid" />
-              <div class="invalid-feedback">Escribe un email válido.</div>
-            </div>
-            <div class="mb-3">
-              <label class="form-label" for="password">Contraseña</label>
-              <input id="password" type="password" class="form-control" formControlName="password" autocomplete="new-password"
-                [class.is-invalid]="form.controls.password.touched && form.controls.password.invalid" />
-              <div class="invalid-feedback">Mínimo 6 caracteres.</div>
-            </div>
-            <div class="mb-3">
-              <label class="form-label" for="confirmPassword">Confirmar contraseña</label>
-              <input id="confirmPassword" type="password" class="form-control" formControlName="confirmPassword" autocomplete="new-password"
-                [class.is-invalid]="form.controls.confirmPassword.touched && form.hasError('passwordsMismatch')" />
-              <div class="invalid-feedback">Las contraseñas no coinciden.</div>
-            </div>
-            <div class="mb-3">
-              <label class="form-label" for="level">Nivel</label>
-              <select id="level" class="form-select" formControlName="level">
-                @for (level of levels; track level) {
-                  <option [value]="level">{{ level }}</option>
-                }
-              </select>
-            </div>
-            <button class="btn btn-success w-100" type="submit" [disabled]="loading()">
-              {{ loading() ? 'Creando cuenta...' : 'Crear cuenta' }}
-            </button>
-          </form>
-
-          <p class="text-center mt-3 mb-0">
-            ¿Ya tienes cuenta? <a routerLink="/login" class="text-success fw-bold">Inicia sesión</a>
-          </p>
+      <form [formGroup]="form" (ngSubmit)="submit()" novalidate>
+        <div class="mb-3">
+          <label class="form-label" for="reg-name">Nombre y apellido</label>
+          <input #first id="reg-name" type="text" class="form-control" formControlName="name" autocomplete="name"
+            aria-describedby="reg-name-error" [class.is-invalid]="form.controls.name.touched && form.controls.name.invalid" />
+          <div id="reg-name-error" class="invalid-feedback">Escribe tu nombre.</div>
         </div>
-      </div>
+        <div class="mb-3">
+          <label class="form-label" for="reg-email">Email</label>
+          <input id="reg-email" type="email" class="form-control" formControlName="email" autocomplete="email"
+            inputmode="email" aria-describedby="reg-email-error"
+            [class.is-invalid]="form.controls.email.touched && form.controls.email.invalid" />
+          <div id="reg-email-error" class="invalid-feedback">Escribe un email válido.</div>
+        </div>
+        <div class="mb-3">
+          <label class="form-label" for="reg-password">Contraseña</label>
+          <app-password-field>
+            <input appPassword id="reg-password" class="form-control" formControlName="password"
+              autocomplete="new-password" aria-describedby="reg-password-help" />
+          </app-password-field>
+          <div id="reg-password-help" class="form-text"
+            [class.text-danger]="form.controls.password.touched && form.controls.password.invalid">
+            Mínimo 6 caracteres.
+          </div>
+        </div>
+        <div class="mb-3">
+          <label class="form-label" for="reg-confirm">Repite la contraseña</label>
+          <app-password-field>
+            <input appPassword id="reg-confirm" class="form-control" formControlName="confirmPassword"
+              autocomplete="new-password" aria-describedby="reg-confirm-error" />
+          </app-password-field>
+          <div id="reg-confirm-error">
+            @if (form.controls.confirmPassword.touched && form.hasError('passwordsMismatch')) {
+              <div class="invalid-feedback d-block">Las contraseñas no coinciden.</div>
+            }
+          </div>
+        </div>
+        <div class="mb-4">
+          <label class="form-label" for="reg-level">Tu nivel de juego</label>
+          <select id="reg-level" class="form-select" formControlName="level">
+            @for (level of levels; track level) {
+              <option [value]="level">{{ level }}</option>
+            }
+          </select>
+        </div>
+        <button class="btn btn-success w-100" type="submit" [disabled]="loading()">
+          {{ loading() ? 'Creando cuenta…' : 'Crear cuenta' }}
+        </button>
+      </form>
+
+      <p class="text-center mt-4 mb-0">
+        ¿Ya tienes cuenta? <a routerLink="/login" class="fw-semibold">Entrar</a>
+      </p>
     </div>
   </div>
 </div>

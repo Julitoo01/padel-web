@@ -1,10 +1,11 @@
 import { Component, ElementRef, computed, effect, inject, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { Observable, finalize } from 'rxjs';
 import { errorMessage } from '../../core/api.interceptor';
 import { SessionService } from '../../core/session.service';
 import { PageHeader } from '../../shared/page-header';
+import { EmptyState, ErrorState, Loading } from '../../shared/status';
 import { MatchCard } from './match-card';
 import { ConfirmType, TournamentCard } from './tournament-card';
 import { TournamentFormComponent } from './tournament-form';
@@ -18,7 +19,7 @@ import { TournamentsService } from './tournaments.service';
  */
 @Component({
   selector: 'app-tournaments',
-  imports: [PageHeader, FormsModule, TournamentCard, TournamentFormComponent, MatchCard],
+  imports: [PageHeader, FormsModule, TournamentCard, TournamentFormComponent, MatchCard, RouterLink, Loading, EmptyState, ErrorState],
   templateUrl: './tournaments.html',
 })
 export class Tournaments {
@@ -32,6 +33,7 @@ export class Tournaments {
   protected readonly playersLoading = signal(false);
   protected readonly message = signal('');
   protected readonly error = signal('');
+  protected readonly loadError = signal('');
 
   // Solo uno de los tres paneles está abierto a la vez
   protected readonly joining = signal<Tournament | null>(null);
@@ -75,13 +77,19 @@ export class Tournaments {
     });
   }
 
+  retry(): void {
+    this.loading.set(true);
+    this.loadTournaments();
+  }
+
   loadTournaments(): void {
+    this.loadError.set('');
     this.api
       .list()
       .pipe(finalize(() => this.loading.set(false)))
       .subscribe({
         next: (list) => this.tournaments.set(list),
-        error: () => this.error.set('No se pudieron cargar los torneos'),
+        error: (err) => this.loadError.set(errorMessage(err, 'No se pudieron cargar los torneos')),
       });
   }
 
